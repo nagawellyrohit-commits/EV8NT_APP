@@ -1,0 +1,36 @@
+name: bnz_one
+description: BNZ ONE — Event, Client, Team, Task, Vendor, Guest, Venue Planner, Access Control, Communication & QR Check-In mobile application built verbatim from Figma.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  excel: ^4.0.6
+  flutter_svg: ^2.0.10+1
+  google_fonts: ^6.2.1
+  shared_preferences: ^2.3.2
+  web: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/welcome_hero.png
+    - assets/images/bnz_logo_white.png
+    - assets/images/bnz_one_logo_white.png
+    - assets/images/ev8nt_logo_white.png
+    - assets/images/welcome_tagline_swoosh.svg
+    - assets/images/header_crowd_banner.png
+    - assets/images/one_header_logo.png
+    - assets/images/profile_avatar.png
+    - assets/images/event_banner_hall.png
+    - assets/images/home/
