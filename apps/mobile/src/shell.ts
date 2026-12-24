@@ -68,4 +68,44 @@ export class MobileShellController {
   getPendingOfflineCount(): number {
     return this.offlineQueue.filter((i) => !i.synced).length;
   }
+
+  setThemePreference(opts: { palette?: PaletteName; mode?: ThemeMode; treatment?: SurfaceTreatment }) {
+    if (opts.palette) this.palette = opts.palette;
+    if (opts.mode) this.mode = opts.mode;
+    if (opts.treatment) this.treatment = opts.treatment;
+  }
+
+  /**
+   * Flushes pending offline scans in idempotent batches to `POST /v1/events/:eventId/scans/sync`
+   * using clientTxId deduplication (SCAN-04). Marks items synced only upon HTTP 2xx server confirmation.
+   */
+  async flushOfflineScansToServer(
+    eventId: string,
+    scannerUserId: string,
+    poster: (url: string, body: unknown) => Promise<{ ok: boolean; inserted: number; duplicatesIgnored: number }>,
+    apiBase = 'http://localhost:4000',
+  ): Promise<{ attempted: number; synced: number; duplicatesIgnored: number }> {
+    const pending = this.offlineQueue.filter((q) => !q.synced && q.eventId === eventId && q.scanMode !== 'gift');
+    if (pending.length === 0) return { attempted: 0, synced: 0, duplicatesIgnored: 0 };
+
+    const res = await poster(`${apiBase}/v1/events/${encodeURIComponent(eventId)}/scans/sync`, {
+      scans: pending.map((p) => ({
+        clientTxId: p.clientTxId,
+        eventRegistrationId: p.qrRawToken,
+        scannerUserId,
+        gateLabel: p.gateLabel,
+        scanMode: p.scanMode,
+        activityId: p.activityId,
+        scannedAt: p.scannedAtIso,
+      })),
+    });
+
+    if (res.ok) {
+      for (const item of pending) {
+        item.synced = true;
+      }
+      return { attempted: pending.length, synced: res.inserted, duplicatesIgnored: res.duplicatesIgnored };
+    }
+    return { attempted: pending.length, synced: 0, duplicatesIgnored: 0 };
+  }
 }

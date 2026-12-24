@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, HttpException, Injectable, SetMetadata } from '@nestjs/common';
+import { CanActivate, ExecutionContext, HttpException, Inject, Injectable, Optional, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import {
   evaluateOperationalPermissionGate,
@@ -17,7 +17,11 @@ export const RequireOperationalPermission = (permission: OperationalPermissionKe
  */
 @Injectable()
 export class OperationalPermissionGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  private readonly reflector: Reflector;
+
+  constructor(@Optional() @Inject(Reflector) reflector?: Reflector) {
+    this.reflector = reflector ?? new Reflector();
+  }
 
   canActivate(context: ExecutionContext): boolean {
     const requiredPermission = this.reflector.getAllAndOverride<OperationalPermissionKey | undefined>(

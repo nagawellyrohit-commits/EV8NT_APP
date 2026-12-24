@@ -1,45 +1,123 @@
-import React from 'react';
-import { EV8NT_NAVIGATION, EV8NT_PALETTES, EV8NT_STATUS_TOKENS } from '@ev8nt/design-tokens';
-import { canDiscloseSeatToGuest } from '@ev8nt/contracts';
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
+import { EV8NT_PALETTES, EV8NT_STATUS_TOKENS } from '@ev8nt/design-tokens';
+import { fetchGuestCompanion, type GuestCompanionPayload } from '../../../lib/api';
 
 /**
- * Zero-Install Persistent Guest Companion Portal (/g/[token]) — NAV-04 / GST-03 / GST-07
- * Free independent guest scope (zero paid subscription required).
- * Enforces strict seat concealment until checked in AND host-released.
+ * Zero-Install Persistent Guest Companion (NAV-04 / GST-07):
+ * - Accessible via unique persistent URL without app installation or mandatory login.
+ * - Critical QR surface strictly enforces opaque high-contrast styling (never translucent).
+ * - Strictly honors host-controlled Seat & Room concealment until check-in + release.
  */
-export default async function GuestCompanionPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
+export default function GuestCompanionPage() {
+  const params = useParams<{ token: string }>();
+  const token = params?.token ?? '';
   const theme = EV8NT_PALETTES.control.light;
-  const seatView = canDiscloseSeatToGuest({
-    guestCheckedIn: false,
-    hostReleasedSeatDisclosure: false,
-    seatAssignment: { seatSetNumber: 'T-01', seatSetName: 'Table 01' },
-  });
+
+  const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const [data, setData] = useState<GuestCompanionPayload | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string>('');
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    setState('loading');
+    fetchGuestCompanion(token)
+      .then((payload) => {
+        if (!active) return;
+        setData(payload);
+        setState('loaded');
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to load Guest Companion pass.');
+        setState('error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
   return (
-    <main style={{ backgroundColor: theme.canvas, color: theme.text, fontFamily: 'DM Sans, sans-serif', minHeight: '100vh' }}>
-      <header style={{ backgroundColor: theme.header, color: '#FFFFFF', padding: '16px 20px' }}>
-        <strong>EV8NT · Guest Companion</strong>
+    <div style={{ minHeight: '100vh', backgroundColor: theme.canvas, color: theme.text }}>
+      <header style={{ backgroundColor: theme.header, color: '#FFFFFF', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <strong style={{ fontSize: 18 }}>EV8NT · Guest Companion</strong>
+        <span style={{ fontSize: 12, color: '#E7A8C1' }}>Zero-Install Event Pass</span>
       </header>
-      <section style={{ maxWidth: 480, margin: '0 auto', padding: '24px 20px' }}>
-        <p style={{ color: EV8NT_STATUS_TOKENS.success, fontWeight: 700, fontSize: 12 }}>
-          Free Persistent Guest Link · Token: {token.slice(0, 8)}
-        </p>
-        <h1 style={{ fontSize: 24, fontWeight: 700 }}>My Event Pass & Itinerary</h1>
-        <div style={{ border: `1px solid ${theme.divider}`, borderRadius: 12, padding: 16, marginTop: 16 }}>
-          <strong>Seating Status</strong>
-          <p style={{ color: theme.muted, fontSize: 13 }}>
-            {seatView.disclosed && seatView.seat
-              ? `${seatView.seat.seatSetName} (${seatView.seat.seatSetNumber})`
-              : 'Seat details stay hidden until valid event check-in and host disclosure (GST-07).'}
-          </p>
-        </div>
-        <nav aria-label="Guest Companion Navigation" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 24, borderTop: `1px solid ${theme.divider}`, paddingTop: 12, fontSize: 12 }}>
-          {EV8NT_NAVIGATION.guestCompanionTabs.map((t) => (
-            <span key={t.id}>{t.label}</span>
-          ))}
-        </nav>
-      </section>
-    </main>
+
+      <main style={{ maxWidth: 560, margin: '0 auto', padding: '24px 20px 60px' }}>
+        {state === 'loading' && (
+          <div style={{ border: `1px solid ${theme.divider}`, borderRadius: 14, padding: 24, textAlign: 'center', color: theme.muted }}>
+            Loading your personal Guest Companion pass...
+          </div>
+        )}
+
+        {state === 'error' && (
+          <div style={{ border: `1px solid ${theme.divider}`, borderRadius: 14, padding: 24 }}>
+            <h1 style={{ margin: '0 0 8px', fontSize: 20, color: theme.accent }}>Pass Unavailable</h1>
+            <p style={{ margin: 0, fontSize: 13.5, color: theme.muted }}>
+              We could not verify this Guest Companion link ({errorMsg}). Please contact your event hospitality desk.
+            </p>
+          </div>
+        )}
+
+        {state === 'loaded' && data && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <section style={{ border: `1px solid ${theme.divider}`, borderRadius: 14, padding: 20 }}>
+              <span style={{ display: 'inline-block', backgroundColor: EV8NT_STATUS_TOKENS.softAccent, color: theme.accent, padding: '4px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700 }}>
+                RSVP: {data.rsvpStatus.toUpperCase()} · {data.checkedIn ? 'CHECKED IN' : 'AWAITING CHECK-IN'}
+              </span>
+              <h1 style={{ margin: '10px 0 4px', fontSize: 24 }}>{data.guestName}</h1>
+              <p style={{ margin: 0, fontSize: 14, color: theme.muted }}>{data.eventName}</p>
+            </section>
+
+            {/* Critical QR Surface: Strictly Opaque Pure White Background for Reliable Camera Scanning */}
+            <section style={{ backgroundColor: '#FFFFFF', color: '#111111', border: `2px solid ${theme.header}`, borderRadius: 14, padding: 20, textAlign: 'center' }}>
+              <strong style={{ display: 'block', fontSize: 14, marginBottom: 8 }}>Gate Entry & Named Activity QR Credential</strong>
+              <div style={{ fontFamily: 'monospace', fontSize: 12, background: '#F7F5F6', padding: '14px 10px', borderRadius: 8, wordBreak: 'break-all' }}>
+                EV8NT-GUEST-TOKEN::{token}
+              </div>
+              <small style={{ display: 'block', marginTop: 8, color: '#555555' }}>
+                High-contrast opaque surface enforced for gate scanner readability.
+              </small>
+            </section>
+
+            {/* Seat & Room Allocation (Strictly Honors Host Disclosure Rules GST-07) */}
+            <section style={{ border: `1px solid ${theme.divider}`, borderRadius: 14, padding: 18, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <small style={{ color: theme.muted }}>Assigned Seat</small>
+                <p style={{ margin: '4px 0 0', fontWeight: 700, color: data.seat ? theme.accent : theme.muted }}>
+                  {data.seat ? `${data.seat.seatSetNumber} (${data.seat.seatSetName})` : 'Revealed Upon Check-In & Host Release'}
+                </p>
+              </div>
+              <div>
+                <small style={{ color: theme.muted }}>Hotel Room</small>
+                <p style={{ margin: '4px 0 0', fontWeight: 700, color: data.roomNumber ? theme.accent : theme.muted }}>
+                  {data.roomNumber ?? 'Disclosed at Hospitality Check-In'}
+                </p>
+              </div>
+            </section>
+
+            {/* Named Event Itinerary Activities */}
+            <section style={{ border: `1px solid ${theme.divider}`, borderRadius: 14, padding: 18 }}>
+              <h2 style={{ margin: '0 0 12px', fontSize: 17 }}>Your Event Itinerary</h2>
+              {data.activities.length === 0 ? (
+                <p style={{ margin: 0, fontSize: 13, color: theme.muted }}>Itinerary schedule will appear here once published by your host.</p>
+              ) : (
+                <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {data.activities.map((a) => (
+                    <li key={a.activityId} style={{ fontSize: 13.5 }}>
+                      <strong>{a.actualName}</strong> — {new Date(a.startsAt).toLocaleString('en-IN')}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
   );
 }

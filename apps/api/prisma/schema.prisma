@@ -1,4 +1,5 @@
-// EV8NT PostgreSQL 16 Authoritative Prisma Schema — Aligned to File 01, File 02 & EV8NT_DATABASE_SCHEMA.md
+// EV8NT PostgreSQL 16 Complete 6-Domain Production Schema
+// Aligned to Frozen Figma File 01 (00–12 + 136 Reports) & File 02 (123 Journeys / 702 Steps / 260 Branches)
 
 generator client {
   provider = "prisma-client-js"
@@ -67,6 +68,7 @@ model User {
   avatarMediaId       String?    @map("avatar_media_id")
   personalQrNonce     String     @unique @map("personal_qr_nonce")
   status              UserStatus @default(active)
+  themePreferenceJson Json?      @map("theme_preference_json")
   createdAt           DateTime   @default(now()) @map("created_at")
   updatedAt           DateTime   @updatedAt @map("updated_at")
 
@@ -75,6 +77,7 @@ model User {
   psBeneficiary       PrimarySubscription[] @relation("PsBeneficiary")
   paBeneficiary       PaidAssociation[]     @relation("PaBeneficiary")
   memberships         WorkspaceMembership[]
+  savedItems          SavedItem[]
   providerAdmin       ProviderAdmin?
 
   @@map("users")
@@ -243,25 +246,25 @@ model PaymentLedger {
 }
 
 model Invoice {
-  id             String           @id @default(uuid())
-  invoiceNumber  String           @unique @map("invoice_number")
-  intentId       String           @unique @map("intent_id")
+  id             String            @id @default(uuid())
+  invoiceNumber  String            @unique @map("invoice_number")
+  intentId       String            @unique @map("intent_id")
   chargeType     PaymentChargeType @map("charge_type")
-  payerLegalName String           @map("payer_legal_name")
-  payerGstin     String?          @map("payer_gstin")
-  taxablePaise   Int              @map("taxable_paise")
-  gstPaise       Int              @map("gst_paise")
-  totalPaise     Int              @map("total_paise")
-  pdfS3Key       String           @map("pdf_s3_key")
-  issuedAt       DateTime         @default(now()) @map("issued_at")
+  payerLegalName String            @map("payer_legal_name")
+  payerGstin     String?           @map("payer_gstin")
+  taxablePaise   Int               @map("taxable_paise")
+  gstPaise       Int               @map("gst_paise")
+  totalPaise     Int               @map("total_paise")
+  pdfS3Key       String            @map("pdf_s3_key")
+  issuedAt       DateTime          @default(now()) @map("issued_at")
 
-  intent         UpiPaymentIntent @relation(fields: [intentId], references: [id])
+  intent         UpiPaymentIntent  @relation(fields: [intentId], references: [id])
 
   @@map("invoices")
 }
 
 // ============================================================
-// DOMAIN 02 — ESTABLISHMENTS, MARKETPLACE & ENQUIRIES
+// DOMAIN 02 — ESTABLISHMENTS, MARKETPLACE, ENQUIRIES & NETWORKING
 // ============================================================
 
 model Establishment {
@@ -283,9 +286,41 @@ model Establishment {
 
   serviceListings    ServiceListing[]
   workspaces         Workspace[]
+  verificationCases  VerificationCase[]
 
   @@index([city, isPublished])
   @@map("establishments")
+}
+
+model VerificationCase {
+  id              String        @id @default(uuid())
+  establishmentId String        @map("establishment_id")
+  checkType       String        @map("check_type")
+  evidenceJson    Json          @default("[]") @map("evidence_json")
+  automatedResult String        @default("pending") @map("automated_result")
+  reviewerAdminId String?       @map("reviewer_admin_id")
+  status          String        @default("pending") // pending | verified | correction_requested | rejected
+  notes           String?
+  resolvedAt      DateTime?     @map("resolved_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  establishment   Establishment @relation(fields: [establishmentId], references: [id])
+
+  @@index([status])
+  @@map("verification_cases")
+}
+
+model TaxonomyCategory {
+  id                      String   @id @default(uuid())
+  slug                    String   @unique
+  name                    String
+  iconName                String   @map("icon_name")
+  pricingBasisLabel       String   @map("pricing_basis_label")
+  dynamicAttributesSchema Json     @default("{}") @map("dynamic_attributes_schema")
+  isActive                Boolean  @default(true) @map("is_active")
+  sortOrder               Int      @default(0) @map("sort_order")
+
+  @@map("taxonomy_categories")
 }
 
 model ServiceListing {
@@ -306,6 +341,19 @@ model ServiceListing {
 
   @@index([primaryCategorySlug, isPublished])
   @@map("service_listings")
+}
+
+model SavedItem {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  targetType String   @map("target_type") // establishment | service_listing
+  targetId   String   @map("target_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, targetType, targetId])
+  @@map("saved_items")
 }
 
 model Requirement {
@@ -345,22 +393,74 @@ model OpportunityResponse {
   @@map("opportunity_responses")
 }
 
+model NetworkingRequest {
+  id                       String   @id @default(uuid())
+  requesterUserId          String   @map("requester_user_id")
+  requesterEstablishmentId String   @map("requester_establishment_id")
+  recipientEstablishmentId String   @map("recipient_establishment_id")
+  status                   String   @default("pending") // pending | accepted | rejected | blocked
+  contactCardSharedByA     Boolean  @default(false) @map("contact_card_shared_by_a")
+  contactCardSharedByB     Boolean  @default(false) @map("contact_card_shared_by_b")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+  createdAt                DateTime @default(now()) @map("created_at")
+
+  @@index([recipientEstablishmentId, status])
+  @@map("networking_requests")
+}
+
 // ============================================================
-// DOMAIN 03 — WORKSPACES, EVENTS, TASKS, GUESTS, SCANNING & VENUE
+// DOMAIN 03 — WORKSPACES, EVENTS, TASKS, GUESTS, SCANNING, VENUE & MOBILITY
 // ============================================================
 
 model Workspace {
-  id              String                @id @default(uuid())
-  establishmentId String?               @map("establishment_id")
-  name            String
-  ownerUserId     String                @map("owner_user_id")
-  createdAt       DateTime              @default(now()) @map("created_at")
+  id               String                @id @default(uuid())
+  establishmentId  String?               @map("establishment_id")
+  name             String
+  ownerUserId      String                @map("owner_user_id")
+  createdAt        DateTime              @default(now()) @map("created_at")
 
-  establishment   Establishment?        @relation(fields: [establishmentId], references: [id])
-  memberships     WorkspaceMembership[]
-  events          Event[]
+  establishment    Establishment?        @relation(fields: [establishmentId], references: [id])
+  memberships      WorkspaceMembership[]
+  directoryRecords DirectoryRecord[]
+  associations     BusinessAssociation[]
+  events           Event[]
 
   @@map("workspaces")
+}
+
+model DirectoryRecord {
+  id                    String    @id @default(uuid())
+  workspaceId           String    @map("workspace_id")
+  recordType            String    @map("record_type") // team | client | vendor
+  linkedUserId          String?   @map("linked_user_id")
+  linkedEstablishmentId String?   @map("linked_establishment_id")
+  accessState           String    @default("info_only") @map("access_state") // info_only | pending_classification | active | inactive
+  displayName           String    @map("display_name")
+  mobileE164            String    @map("mobile_e164")
+  designation           String?
+  kycMetaJson           Json?     @map("kyc_meta_json")
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  workspace             Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId, recordType])
+  @@map("directory_records")
+}
+
+model BusinessAssociation {
+  id                     String    @id @default(uuid())
+  hostWorkspaceId        String    @map("host_workspace_id")
+  partnerEstablishmentId String    @map("partner_establishment_id")
+  relationshipType       String    @map("relationship_type") // partner | client | vendor
+  status                 String    @default("pending") // pending | active | disassociated
+  paidAssociationId      String?   @map("paid_association_id")
+  mutualConsentAt        DateTime? @map("mutual_consent_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+
+  hostWorkspace          Workspace @relation(fields: [hostWorkspaceId], references: [id])
+
+  @@index([hostWorkspaceId, status])
+  @@map("business_associations")
 }
 
 model WorkspaceMembership {
@@ -404,31 +504,55 @@ model Event {
   tasks                Task[]
   registrations        EventRegistration[]
   wallet               EventWallet?
+  venueLayouts         VenueLayout[]
+  activities           ItineraryActivity[]
+  licences             EventLicence[]
+  incidents            Incident[]
+  surveys              Survey[]
+  closure              EventClosure?
 
   @@index([creatorWorkspaceId, lifecycleStatus])
   @@map("events")
 }
 
 model Task {
-  id                     String   @id @default(uuid())
-  workspaceId            String   @map("workspace_id")
-  eventId                String?  @map("event_id")
-  phase                  String?  // pre | during | post
-  category               String
-  title                  String
-  description            String?
-  assignerUserId         String   @map("assigner_user_id")
-  primaryAssigneeUserId  String?  @map("primary_assignee_user_id")
-  progressSteps          Int      @default(0) @map("progress_steps") // 0..10
-  status                 String   @default("unassigned")
-  dueAt                  DateTime @map("due_at")
-  approvedAt             DateTime? @map("approved_at")
-  createdAt              DateTime @default(now()) @map("created_at")
+  id                    String          @id @default(uuid())
+  workspaceId           String          @map("workspace_id")
+  eventId               String?         @map("event_id")
+  phase                 String?         // pre | during | post
+  category              String
+  title                 String
+  description           String?
+  assignerUserId        String          @map("assigner_user_id")
+  primaryAssigneeUserId String?         @map("primary_assignee_user_id")
+  progressSteps         Int             @default(0) @map("progress_steps") // 0..10
+  status                String          @default("unassigned")
+  dueAt                 DateTime        @map("due_at")
+  returnReason          String?         @map("return_reason")
+  approvedAt            DateTime?       @map("approved_at")
+  createdAt             DateTime        @default(now()) @map("created_at")
 
-  event                  Event?   @relation(fields: [eventId], references: [id])
+  event                 Event?          @relation(fields: [eventId], references: [id])
+  mediaItems            TaskMediaItem[]
 
   @@index([workspaceId, eventId, status])
   @@map("tasks")
+}
+
+model TaskMediaItem {
+  id               String   @id @default(uuid())
+  taskId           String   @map("task_id")
+  mediaAssetId     String   @map("media_asset_id")
+  description      String?
+  realCapturedAt   DateTime @map("real_captured_at")
+  commentsJson     Json     @default("[]") @map("comments_json")
+  moderationStatus String   @default("cleared") @map("moderation_status")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  task             Task     @relation(fields: [taskId], references: [id])
+
+  @@index([taskId])
+  @@map("task_media_items")
 }
 
 model Guest {
@@ -438,11 +562,13 @@ model Guest {
   lastName         String              @map("last_name")
   mobileE164       String              @map("mobile_e164")
   email            String?
+  nationality      String?
   guestCategory    String?             @map("guest_category")
   recordStage      String              @default("preliminary") @map("record_stage")
   createdAt        DateTime            @default(now()) @map("created_at")
 
   registrations    EventRegistration[]
+  documents        GuestDocument[]
 
   @@unique([ownerWorkspaceId, mobileE164])
   @@map("guests")
@@ -457,6 +583,8 @@ model EventRegistration {
   registrationStatus String    @default("pending") @map("registration_status")
   checkedInAt        DateTime? @map("checked_in_at")
   seatRevealedAt     DateTime? @map("seat_revealed_at")
+  roomNumber         String?   @map("room_number")
+  roomDisclosedAt    DateTime? @map("room_disclosed_at")
   createdAt          DateTime  @default(now()) @map("created_at")
 
   event              Event     @relation(fields: [eventId], references: [id])
@@ -483,6 +611,22 @@ model ScanTransaction {
   @@map("scan_transactions")
 }
 
+model GiftRedemption {
+  id                  String   @id @default(uuid())
+  clientTxId          String   @unique @map("client_tx_id")
+  eventId             String   @map("event_id")
+  eventRegistrationId String   @map("event_registration_id")
+  stationId           String   @map("station_id")
+  giftItemName        String   @map("gift_item_name")
+  scannerUserId       String   @map("scanner_user_id")
+  isAdminOverride     Boolean  @default(false) @map("is_admin_override")
+  overrideReason      String?  @map("override_reason")
+  redeemedAt          DateTime @default(now()) @map("redeemed_at")
+
+  @@index([eventId, eventRegistrationId])
+  @@map("gift_redemptions")
+}
+
 model EventWallet {
   eventId                   String   @id @map("event_id")
   payerWorkspaceId          String   @map("payer_workspace_id")
@@ -497,9 +641,178 @@ model EventWallet {
   @@map("event_wallets")
 }
 
+model VenueLayout {
+  id                    String           @id @default(uuid())
+  eventId               String           @map("event_id")
+  spaceName             String           @map("space_name")
+  version               Int              @default(1)
+  isOperationalSelected Boolean          @default(false) @map("is_operational_selected")
+  geometryJson          Json             @map("geometry_json") // Authoritative 2D geometry driving Basic 3D Top View
+  createdAt             DateTime         @default(now()) @map("created_at")
+
+  event                 Event            @relation(fields: [eventId], references: [id])
+  seatAllocations       SeatAllocation[]
+
+  @@index([eventId, isOperationalSelected])
+  @@map("venue_layouts")
+}
+
+model SeatAllocation {
+  id                  String      @id @default(uuid())
+  layoutId            String      @map("layout_id")
+  stableSeatId        String      @map("stable_seat_id")
+  seatSetNumber       String      @map("seat_set_number")
+  seatSetName         String      @map("seat_set_name")
+  eventRegistrationId String?     @map("event_registration_id")
+  status              String      @default("available") // available | allocated | reserved | blocked
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  layout              VenueLayout @relation(fields: [layoutId], references: [id])
+
+  @@unique([layoutId, stableSeatId])
+  @@map("seat_allocations")
+}
+
+model ItineraryActivity {
+  id          String   @id @default(uuid()) // Unique Named Activity ID
+  eventId     String   @map("event_id")
+  actualName  String   @map("actual_name")
+  category    String
+  startsAt    DateTime @map("starts_at")
+  endsAt      DateTime @map("ends_at")
+  timezone    String   @default("Asia/Kolkata")
+  ownerUserId String   @map("owner_user_id")
+  qrEnabled   Boolean  @default(false) @map("qr_enabled")
+
+  event       Event    @relation(fields: [eventId], references: [id])
+
+  @@index([eventId])
+  @@map("itinerary_activities")
+}
+
+model GuestDocument {
+  id                       String    @id @default(uuid())
+  guestId                  String    @map("guest_id")
+  docType                  String    @map("doc_type") // passport | visa | ticket | kyc
+  passportExpiryDate       DateTime? @map("passport_expiry_date")
+  sixMonthWarningFlagged   Boolean   @default(false) @map("six_month_warning_flagged")
+  verificationStage        String    @default("required") @map("verification_stage")
+  visaStage                String?   @map("visa_stage")
+  encryptedS3Key           String?   @map("encrypted_s3_key")
+  createdAt                DateTime  @default(now()) @map("created_at")
+
+  guest                    Guest     @relation(fields: [guestId], references: [id])
+
+  @@index([guestId, docType])
+  @@map("guest_documents")
+}
+
+model EventLicence {
+  id                  String    @id @default(uuid())
+  eventId             String    @map("event_id")
+  licenceType         String    @map("licence_type")
+  status              String    @default("pending") // pending | applied | query | rejected | obtained | expired
+  obtainedCopyMediaId String?   @map("obtained_copy_media_id")
+  validUntil          DateTime? @map("valid_until")
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  event               Event     @relation(fields: [eventId], references: [id])
+
+  @@index([eventId])
+  @@map("event_licences")
+}
+
+model Incident {
+  id              String    @id @default(uuid())
+  eventId         String    @map("event_id")
+  reporterUserId  String?   @map("reporter_user_id")
+  severity        String    // low | medium | high | critical
+  status          String    @default("open") // open | assigned | escalated | resolved
+  locationDetails String    @map("location_details")
+  summary         String
+  responderUserId String?   @map("responder_user_id")
+  resolvedAt      DateTime? @map("resolved_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  event           Event     @relation(fields: [eventId], references: [id])
+
+  @@index([eventId, status])
+  @@map("incidents")
+}
+
+model Survey {
+  id            String           @id @default(uuid())
+  workspaceId   String           @map("workspace_id")
+  eventId       String?          @map("event_id")
+  title         String
+  isAnonymous   Boolean          @default(true) @map("is_anonymous")
+  questionsJson Json             @map("questions_json")
+  status        String           @default("draft") // draft | published | closed
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  event         Event?           @relation(fields: [eventId], references: [id])
+  responses     SurveyResponse[]
+
+  @@index([workspaceId, eventId])
+  @@map("surveys")
+}
+
+model SurveyResponse {
+  id               String   @id @default(uuid())
+  surveyId         String   @map("survey_id")
+  // Strictly NULL when survey.isAnonymous === true (FS-Q001 / E56 non-reconstruction shield)
+  respondentUserId String?  @map("respondent_user_id")
+  answersJson      Json     @map("answers_json")
+  submittedAt      DateTime @default(now()) @map("submitted_at")
+
+  survey           Survey   @relation(fields: [surveyId], references: [id])
+
+  @@index([surveyId])
+  @@map("survey_responses")
+}
+
+model EventClosure {
+  id                 String   @id @default(uuid())
+  eventId            String   @unique @map("event_id")
+  closedByUserId     String   @map("closed_by_user_id")
+  archiveVersion     Int      @default(1) @map("archive_version")
+  exceptionsJson     Json     @default("[]") @map("exceptions_json")
+  immutableSnapshot  Json     @map("immutable_snapshot")
+  closedAt           DateTime @default(now()) @map("closed_at")
+
+  event              Event    @relation(fields: [eventId], references: [id])
+
+  @@map("event_closures")
+}
+
 // ============================================================
-// DOMAIN 04, 05 & 06 — CHANNELS, REPORTS & PROVIDER GOVERNANCE
+// DOMAIN 04, 05 & 06 — CHANNELS, MODERATION, SUPPORT & PROVIDER ADMIN
 // ============================================================
+
+model ChatThread {
+  id          String        @id @default(uuid())
+  contextType String        @map("context_type") // marketplace_req | relationship | workspace | event | task
+  contextId   String        @map("context_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  messages    ChatMessage[]
+
+  @@index([contextType, contextId])
+  @@map("chat_threads")
+}
+
+model ChatMessage {
+  id           String     @id @default(uuid())
+  threadId     String     @map("thread_id")
+  senderUserId String     @map("sender_user_id")
+  bodyText     String     @map("body_text")
+  mediaAssetId String?    @map("media_asset_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  thread       ChatThread @relation(fields: [threadId], references: [id])
+
+  @@index([threadId, createdAt])
+  @@map("chat_messages")
+}
 
 model ConnectedChannel {
   id                   String   @id @default(uuid())
@@ -513,6 +826,34 @@ model ConnectedChannel {
 
   @@index([ownerEstablishmentId, channelType])
   @@map("connected_channels")
+}
+
+model MediaAsset {
+  id               String   @id @default(uuid())
+  ownerWorkspaceId String?  @map("owner_workspace_id")
+  s3Bucket         String   @map("s3_bucket")
+  s3Key            String   @map("s3_key")
+  mimeType         String   @map("mime_type")
+  visibility       String   @default("private") // public | private
+  malwareStatus    String   @default("pending") @map("malware_status")
+  moderationStatus String   @default("pending") @map("moderation_status") // pending | cleared | quarantined | rejected
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@index([moderationStatus, visibility])
+  @@map("media_assets")
+}
+
+model SupportTicket {
+  id              String   @id @default(uuid())
+  reporterUserId  String   @map("reporter_user_id")
+  category        String   // billing_dispute | moderation_appeal | account | technical
+  referenceId     String?  @map("reference_id")
+  status          String   @default("open") // open | assigned | resolved | closed
+  summary         String
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([status, category])
+  @@map("support_tickets")
 }
 
 model ProviderAdmin {

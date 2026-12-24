@@ -37,4 +37,29 @@ describe('@ev8nt/mobile — Marketplace-First Shell, DEC-01 Switch & Offline Sca
     expect(dup.localDuplicate).toBe(true);
     expect(shell.getPendingOfflineCount()).toBe(1);
   });
+
+  it('enforces Theme Studio opaque critical-surface override and flushes offline queue idempotently on server 2xx', async () => {
+    const shell = new MobileShellController();
+    shell.setThemePreference({ palette: 'royal', mode: 'dark', treatment: 'glassmorphism' });
+
+    const scannerTheme = shell.getActiveTheme('qr-scanner');
+    expect(scannerTheme.isCriticalSurfaceOverride).toBe(true);
+
+    shell.enqueueOfflineScan({
+      clientTxId: 'tx-sync-1',
+      eventId: 'ev-sync',
+      qrRawToken: 'reg-101',
+      gateLabel: 'VIP Gate',
+      scanMode: 'entry',
+      scannedAtIso: '2026-12-26T09:00:00Z',
+    });
+
+    const synced = await shell.flushOfflineScansToServer('ev-sync', 'scanner-1', async () => ({
+      ok: true,
+      inserted: 1,
+      duplicatesIgnored: 0,
+    }));
+    expect(synced.synced).toBe(1);
+    expect(shell.getPendingOfflineCount()).toBe(0);
+  });
 });
