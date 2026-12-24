@@ -791,7 +791,7 @@ export function MarketplaceHomeScreen(props: {
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: 18, gap: 14, paddingBottom: 32 },
+  pad: { padding: 16, gap: 11, paddingBottom: 28 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cityBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4 },
   cityText: { fontSize: 16, fontWeight: '700' },
@@ -814,7 +814,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   searchInput: { flex: 1, fontSize: 14.5, paddingVertical: 0 },
-  heroCard: { height: 196, borderRadius: 18, overflow: 'hidden', position: 'relative' },
+  heroCard: { height: 172, borderRadius: 18, overflow: 'hidden', position: 'relative' },
   heroImage: { width: '100%', height: '100%' },
   heroOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -840,7 +840,7 @@ const styles = StyleSheet.create({
   linkText: { fontSize: 13, fontWeight: '600' },
   catGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
   catItem: { width: '23%', alignItems: 'center', gap: 6 },
-  catIconBox: { width: 58, height: 58, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  catIconBox: { width: 54, height: 54, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   catLabel: { fontSize: 12 },
   reqBanner: {
     borderRadius: 14,

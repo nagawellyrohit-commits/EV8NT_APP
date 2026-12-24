@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
   Modal,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
+  StatusBar as RNStatusBar,
   StyleSheet,
   Text,
   View,
@@ -195,8 +197,17 @@ export default function App() {
     <SafeAreaView style={[styles.root, { backgroundColor: c.canvas }]}>
       <StatusBar style="light" />
 
-      {/* Authentic EV8NT Header: Original Wordmark Left + Clean Profile Icon Right */}
-      <View style={[styles.header, { backgroundColor: c.header }]}>
+      {/* Authentic EV8NT Header: Original Wordmark Left + Clean Profile Icon Right (exact Page 01 parity) */}
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: c.header,
+            paddingTop: Platform.OS === 'android' ? Math.max(RNStatusBar.currentHeight ?? 36, 36) : 0,
+            height: Platform.OS === 'android' ? 58 + Math.max(RNStatusBar.currentHeight ?? 36, 36) : 60,
+          },
+        ]}
+      >
         <Pressable
           onPress={() => {
             setShowAuth(false);
@@ -209,13 +220,15 @@ export default function App() {
         </Pressable>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Pressable
-            onPress={() => setNotifOpen(true)}
-            accessibilityLabel="Notifications"
-            style={styles.profileBtn}
-          >
-            <Bell size={22} strokeWidth={1.85} color="#FFFFFF" />
-          </Pressable>
+          {domain === 'workspace' && (
+            <Pressable
+              onPress={() => setNotifOpen(true)}
+              accessibilityLabel="Notifications"
+              style={styles.profileBtn}
+            >
+              <Bell size={22} strokeWidth={1.85} color="#FFFFFF" />
+            </Pressable>
+          )}
           <Pressable
             onPress={() => setProfileSheetOpen(true)}
             accessibilityLabel="Account and Appearance"
@@ -294,11 +307,12 @@ export default function App() {
             <Text style={[styles.modalSub, { color: c.muted }]}>
               Dev API Target (no rebuild needed):
             </Text>
-            <View style={styles.modeRow}>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
               {(
                 [
-                  [EMULATOR_API_URL, 'Emulator (10.0.2.2)'],
-                  [LAN_DEVICE_API_URL, 'Phone (Wi-Fi LAN)'],
+                  ['http://127.0.0.1:4000', 'USB (adb)'],
+                  [LAN_DEVICE_API_URL, 'Wi-Fi LAN'],
+                  [EMULATOR_API_URL, 'Emulator'],
                 ] as const
               ).map(([url, label]) => (
                 <Pressable
@@ -322,15 +336,26 @@ export default function App() {
               ))}
             </View>
 
-            <Pressable
-              style={[styles.primaryBtn, { backgroundColor: c.accent }]}
-              onPress={() => {
-                setProfileSheetOpen(false);
-                setShowAuth(true);
-              }}
-            >
-              <Text style={styles.primaryBtnText}>{userSession ? 'Manage Account & Plan' : 'Sign In / Subscribe'}</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable
+                style={[styles.primaryBtn, { backgroundColor: c.accent, flex: 1 }]}
+                onPress={() => {
+                  setProfileSheetOpen(false);
+                  setShowAuth(true);
+                }}
+              >
+                <Text style={styles.primaryBtnText}>{userSession ? 'Manage Account' : 'Sign In / Subscribe'}</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.modePill, { borderColor: c.divider, justifyContent: 'center', flex: 0.55 }]}
+                onPress={() => {
+                  setProfileSheetOpen(false);
+                  setNotifOpen(true);
+                }}
+              >
+                <Text style={{ fontWeight: '700', fontSize: 12.5, color: c.text }}>Alerts</Text>
+              </Pressable>
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -580,7 +605,17 @@ export default function App() {
       </SheetModal>
 
       {/* Signature 6-Tab Marketplace / 5-Tab Workspace Bottom Navigation Bar */}
-      <View style={[styles.bottomBar, { backgroundColor: c.canvas, borderTopColor: c.divider }]}>
+      <View
+        style={[
+          styles.bottomBar,
+          {
+            backgroundColor: c.canvas,
+            borderTopColor: c.divider,
+            paddingBottom: Platform.OS === 'android' ? 14 : 0,
+            height: Platform.OS === 'android' ? 78 : 68,
+          },
+        ]}
+      >
         {domain === 'marketplace'
           ? EV8NT_NAVIGATION.marketplaceTabs.map((tab) => {
               const isSwitch = tab.id === 'workspace';
@@ -688,7 +723,8 @@ const styles = StyleSheet.create({
   activeTopPill: {
     position: 'absolute',
     top: 0,
-    width: 28,
+    alignSelf: 'center',
+    width: 30,
     height: 3,
     borderRadius: 999,
   },

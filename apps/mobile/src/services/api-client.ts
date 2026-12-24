@@ -5,9 +5,11 @@
  *  - Physical Android Phone (same Wi-Fi LAN): http://192.168.135.155:4000
  */
 export const EMULATOR_API_URL = 'http://10.0.2.2:4000';
+export const USB_REVERSE_API_URL = 'http://127.0.0.1:4000';
 export const LAN_DEVICE_API_URL = 'http://192.168.135.155:4000';
 
-let runtimeApiBaseUrl = process.env.EXPO_PUBLIC_API_URL ?? EMULATOR_API_URL;
+// Default to USB adb reverse (works instantly on physical phone via USB), with fast fallback to Wi-Fi LAN
+let runtimeApiBaseUrl = process.env.EXPO_PUBLIC_API_URL ?? USB_REVERSE_API_URL;
 let runtimeAccessToken: string | null = null;
 let runtimeUserId: string | null = null;
 
@@ -99,14 +101,22 @@ export class Ev8ntMobileApiClient {
     if (runtimeAccessToken) authHeaders.Authorization = `Bearer ${runtimeAccessToken}`;
     if (runtimeUserId) authHeaders['x-ev8nt-user-id'] = runtimeUserId;
 
-    const res = await fetch(`${this.effectiveBase}${path}`, {
-      ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        ...authHeaders,
-        ...(init?.headers ?? {}),
-      },
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    let res: Response;
+    try {
+      res = await fetch(`${this.effectiveBase}${path}`, {
+        ...init,
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+          ...(init?.headers ?? {}),
+        },
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
     const text = await res.text();
     const parsed = text ? JSON.parse(text) : {};
     if (!res.ok) {
