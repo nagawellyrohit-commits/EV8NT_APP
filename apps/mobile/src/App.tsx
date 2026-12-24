@@ -33,8 +33,16 @@ import {
   type SurfaceTreatment,
   type ThemeMode,
 } from '@ev8nt/design-tokens';
+import {
+  EMULATOR_API_URL,
+  LAN_DEVICE_API_URL,
+  getMobileApiBase,
+  setMobileApiBase,
+} from './services/api-client';
 import { MobileShellController, type ActiveDomain } from './shell';
 import { MarketplaceHomeScreen } from './screens/MarketplaceHomeScreen';
+import { ApprovedResultsScreen } from './screens/ApprovedResultsScreen';
+import { ApprovedCompareScreen } from './screens/ApprovedCompareScreen';
 import { AuthBillingScreen } from './screens/AuthBillingScreen';
 import { WorkspaceOpsScreen } from './screens/WorkspaceOpsScreen';
 import { LiveQrScannerScreen } from './screens/LiveQrScannerScreen';
@@ -76,6 +84,8 @@ export default function App() {
   const [palette, setPalette] = useState<PaletteName>('control');
   const [mode, setMode] = useState<ThemeMode>('light');
   const [treatment, setTreatment] = useState<SurfaceTreatment>('control-deck');
+  const [apiTarget, setApiTarget] = useState<string>(getMobileApiBase());
+  const [compareOpen, setCompareOpen] = useState(false);
   const [userSession, setUserSession] = useState<{ userId: string; fullName: string; personalQr: string } | null>(null);
 
   const isScanner = domain === 'workspace' && wsTab === 'scan';
@@ -207,6 +217,37 @@ export default function App() {
               })}
             </View>
 
+            <Text style={[styles.modalSub, { color: c.muted }]}>
+              Dev API Target (no rebuild needed):
+            </Text>
+            <View style={styles.modeRow}>
+              {(
+                [
+                  [EMULATOR_API_URL, 'Emulator (10.0.2.2)'],
+                  [LAN_DEVICE_API_URL, 'Phone (Wi-Fi LAN)'],
+                ] as const
+              ).map(([url, label]) => (
+                <Pressable
+                  key={url}
+                  onPress={() => {
+                    setMobileApiBase(url);
+                    setApiTarget(url);
+                  }}
+                  style={[
+                    styles.modePill,
+                    {
+                      borderColor: apiTarget === url ? c.accent : c.divider,
+                      backgroundColor: apiTarget === url ? '#F0E3E8' : 'transparent',
+                    },
+                  ]}
+                >
+                  <Text style={{ fontWeight: '700', fontSize: 11.5, color: apiTarget === url ? '#30272D' : c.text }}>
+                    {label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
             <Pressable
               style={[styles.primaryBtn, { backgroundColor: c.accent }]}
               onPress={() => {
@@ -272,12 +313,36 @@ export default function App() {
             }}
           />
         ) : domain === 'marketplace' ? (
-          <MarketplaceHomeScreen
-            theme={theme}
-            activeTab={mktTab}
-            onSelectTab={(t) => setMktTab(t)}
-            onOpenAuthCheckout={() => setShowAuth(true)}
-          />
+          compareOpen ? (
+            <ApprovedCompareScreen
+              theme={theme}
+              onBack={() => setCompareOpen(false)}
+              onCreateEnquiry={() => {
+                setCompareOpen(false);
+                setMktTab('enquiries');
+              }}
+            />
+          ) : mktTab === 'explore' ? (
+            <ApprovedResultsScreen
+              theme={theme}
+              onBack={() => setMktTab('home')}
+              onOpenCompare={() => setCompareOpen(true)}
+              onOpenBusiness={() => {
+                setDomain('workspace');
+                setWsTab('microsite');
+              }}
+            />
+          ) : (
+            <MarketplaceHomeScreen
+              theme={theme}
+              activeTab={mktTab}
+              onSelectTab={(t) => {
+                setCompareOpen(false);
+                setMktTab(t);
+              }}
+              onOpenAuthCheckout={() => setShowAuth(true)}
+            />
+          )
         ) : wsTab === 'scan' ? (
           <LiveQrScannerScreen
             theme={theme}

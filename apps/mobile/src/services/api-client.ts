@@ -1,7 +1,23 @@
 /**
  * EV8NT Native Mobile Typed REST API Client (Expo React Native + TypeScript)
+ * Supports dual dev connectivity WITHOUT rebuilding the APK:
+ *  - Android Emulator: http://10.0.2.2:4000
+ *  - Physical Android Phone (same Wi-Fi LAN): http://192.168.135.155:4000
  */
-export const MOBILE_API_BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
+export const EMULATOR_API_URL = 'http://10.0.2.2:4000';
+export const LAN_DEVICE_API_URL = 'http://192.168.135.155:4000';
+
+let runtimeApiBaseUrl = process.env.EXPO_PUBLIC_API_URL ?? EMULATOR_API_URL;
+
+export function getMobileApiBase(): string {
+  return runtimeApiBaseUrl;
+}
+
+export function setMobileApiBase(url: string): void {
+  runtimeApiBaseUrl = url.replace(/\/+$/, '');
+}
+
+export const MOBILE_API_BASE = runtimeApiBaseUrl;
 
 export interface MobileServiceItem {
   serviceId: string;
@@ -17,10 +33,14 @@ export interface MobileServiceItem {
 }
 
 export class Ev8ntMobileApiClient {
-  constructor(private readonly baseUrl = MOBILE_API_BASE) {}
+  constructor(private readonly baseUrl?: string) {}
+
+  private get effectiveBase(): string {
+    return this.baseUrl ?? getMobileApiBase();
+  }
 
   private async requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${path}`, {
+    const res = await fetch(`${this.effectiveBase}${path}`, {
       ...init,
       headers: {
         'Content-Type': 'application/json',
