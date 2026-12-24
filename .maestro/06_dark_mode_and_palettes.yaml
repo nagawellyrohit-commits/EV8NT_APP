@@ -1,0 +1,20 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- tapOn: "Account and Appearance"
+- assertVisible: "Account & Appearance"
+- tapOn: "Dark"
+- tapOn: "Royal"
+- tapOn: "Serenity"
+- tapOn: "Control"
+- back
+- tapOn: "Explore"
+- assertVisible: "Wedding Venues"
+- tapOn: "Map View"
+- assertVisible: "Regional Service Coverage Map"
+- tapOn: "Compare Saved Venues"
+- tapOn: "Add Venue"
+- assertVisible: "Choose Venues to Compare"
+- back
+- tapOn: "Account and Appearance"
+- tapOn: "Light"

@@ -1,0 +1,16 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- tapOn: "My Workspace"
+- tapOn: "Governance"
+- assertVisible: "Governance & Closure"
+- tapOn: "Mark Licence Obtained"
+- tapOn: "Incidents"
+- tapOn: "Surveys"
+- tapOn: "Closure"
+- assertVisible: "Finalize & Archive Event"
+- tapOn: "Campaigns"
+- assertVisible: "Communication & Campaigns"
+- tapOn: "Campaigns"
+- tapOn: "Channels"
+- assertVisible: "WhatsApp Business Platform"

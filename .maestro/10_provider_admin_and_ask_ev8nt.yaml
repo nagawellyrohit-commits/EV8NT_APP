@@ -1,0 +1,17 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- tapOn: "My Workspace"
+- tapOn: "Admin"
+- assertVisible: "Provider Administration"
+- assertVisible: "Privacy Boundary Active"
+- tapOn: "Support"
+- tapOn: "Access"
+- assertVisible: "Auditable Exceptional Access"
+- tapOn: "Pricing"
+- assertVisible: "Commercial Configuration"
+- tapOn: "Microsite"
+- assertVisible: "Portfolio Gallery"
+- tapOn: "QR"
+- assertVisible: "Public Microsite QR"
+- back

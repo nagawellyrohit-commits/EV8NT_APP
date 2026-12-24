@@ -1,0 +1,21 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- tapOn: "My Workspace"
+- tapOn: "Directory"
+- assertVisible: "Team, Clients & Vendors"
+- tapOn: "Onboard via QR"
+- assertVisible: "Personal QR Onboarding"
+- back
+- tapOn: "Add Contact"
+- assertVisible: "Add Directory Contact"
+- back
+- tapOn: "Operations"
+- assertVisible: "Production & Hospitality"
+- tapOn: "Inventory"
+- tapOn: "Artists"
+- tapOn: "F&B"
+- tapOn: "Guest Pass"
+- assertVisible: "Guest Companion Pass"
+- tapOn: "Host Controls"
+- assertVisible: "Guest Registration & Privacy"

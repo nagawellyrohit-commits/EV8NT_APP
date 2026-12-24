@@ -1,0 +1,20 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- tapOn: "Saved"
+- assertVisible: "Saved Shortlist"
+- assertVisible: "Compare Selected"
+- tapOn: "Enquiries"
+- assertVisible: "Enquiries"
+- tapOn: "List Business"
+- assertVisible: "Register Your Business"
+- back
+- tapOn: "Post New"
+- assertVisible: "Post a Requirement"
+- back
+- tapOn: "Chat"
+- assertVisible: "Messages"
+- tapOn: "Home"
+- tapOn: "Ask EV8NT"
+- assertVisible: "Read-Only Workspace"
+- back
