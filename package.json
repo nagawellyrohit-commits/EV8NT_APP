@@ -1,0 +1,26 @@
+{
+  "name": "ev8nt-platform",
+  "version": "2.0.0",
+  "private": true,
+  "description": "EV8NT — Unified Industry Marketplace and Business Management Platform by Storytellers Branding and Advertising Pvt. Ltd.",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "db:generate": "pnpm --filter @ev8nt/api prisma:generate",
+    "db:migrate": "pnpm --filter @ev8nt/api prisma:migrate",
+    "db:seed:master": "pnpm --filter @ev8nt/api seed:master"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@ev8nt/mobile",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ev8nt/contracts": "workspace:*",
+    "@ev8nt/design-tokens": "workspace:*",
+    "@ev8nt/report-specs": "workspace:*",
+    "@ev8nt/venue-engine": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
