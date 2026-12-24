@@ -160,7 +160,7 @@ export class Ev8ntMobileApiClient {
 
   /* ---------- Auth & Identity ---------- */
   requestOtp(mobileE164: string, purpose: 'login' | 'register' | 'enquiry' | 'succession' | 'reassignment' = 'login') {
-    return this.requestJson<{ challengeId: string; expiresAt: string; sandboxOtp?: string }>('/v1/auth/otp/request', {
+    return this.requestJson<{ challengeId: string; expiresAt: string; sandboxOtp?: string; devTestingMode?: boolean }>('/v1/auth/otp/request', {
       method: 'POST',
       body: JSON.stringify({ mobileE164, purpose }),
     });
@@ -186,7 +186,40 @@ export class Ev8ntMobileApiClient {
 
   /* ---------- Legal Consent & Billing ---------- */
   getActiveLegalDocuments() {
-    return this.requestJson<MobileLegalDoc[]>('/v1/legal/active');
+    return this.requestJson<
+      Array<{
+        documentId: string;
+        docType: string;
+        title: string;
+        latestVersion: { id: string; versionCode: string; synopsisMd: string; fullTextMd: string } | null;
+      }>
+    >('/v1/legal/active');
+  }
+
+  getDevModeStatus() {
+    return this.requestJson<{
+      devTestingMode: boolean;
+      universalOtpHint: string | null;
+      simulatedPaymentsEnabled: boolean;
+    }>('/v1/dev/mode');
+  }
+
+  simulateDevPayment(intentId: string, payerLegalName?: string) {
+    return this.requestJson<{
+      reconciled: boolean;
+      simulatedDevPayment: boolean;
+      invoice: { invoiceNumber: string; taxablePaise: number; gstPaise: number; totalPaise: number };
+    }>('/v1/billing/dev/simulate-payment', {
+      method: 'POST',
+      body: JSON.stringify({ intentId, payerLegalName }),
+    });
+  }
+
+  simulateDevWalletTopup(eventId: string, depositInr: number, actorUserId?: string) {
+    return this.requestJson<{ simulatedDevPayment: boolean; eventId: string; addedInr: number; newBalanceInr: number }>(
+      '/v1/billing/dev/simulate-wallet-topup',
+      { method: 'POST', body: JSON.stringify({ eventId, depositInr, actorUserId }) },
+    );
   }
 
   checkUserLegalStatus(userId: string) {

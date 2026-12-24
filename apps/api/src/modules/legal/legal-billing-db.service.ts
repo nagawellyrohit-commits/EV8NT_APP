@@ -10,6 +10,7 @@ import {
 } from '@ev8nt/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RazorpaySandboxUpiAdapter, type UpiQrPaymentAdapter } from '../../integrations/adapters.js';
+import { isDevTestingMode } from '../auth/auth-db.service.js';
 
 @Injectable()
 export class LegalBillingDbService {
@@ -357,6 +358,66 @@ export class LegalBillingDbService {
         },
       });
       return transferred;
+    });
+  }
+
+  /**
+   * DEV TESTING ONLY: Simulates a verified UPI payment through the exact same
+   * atomic `reconcileUpiWebhook()` transaction (real Invoice, real balanced Ledger,
+   * real PS/PA validity dates & entitlements). Strictly returns 404 in production.
+   */
+  async simulateDevPayment(intentId: string, payerLegalName?: string) {
+    if (!isDevTestingMode()) {
+      throw new NotFoundException('ROUTE_NOT_FOUND');
+    }
+    const intent = await this.prisma.upiPaymentIntent.findUnique({ where: { id: intentId } });
+    if (!intent) throw new NotFoundException('PAYMENT_INTENT_NOT_FOUND');
+
+    const res = await this.reconcileUpiWebhook({
+      rawBody: JSON.stringify({ intentId, simulated: true }),
+      signatureHeader: 'sbx_valid_dev_testing_sim',
+      intentId: intent.id,
+      pspUtr: `DEV-SIM-UTR-${Date.now()}`,
+      paidAmountPaise: intent.amountPaise,
+      payerLegalName: payerLegalName?.trim() || 'EV8NT Dev Tester',
+    });
+
+    return { ...res, simulatedDevPayment: true };
+  }
+
+  /**
+   * DEV TESTING ONLY: Simulates an Event Guest Check-In Wallet deposit / replenishment.
+   * Strictly returns 404 in production.
+   */
+  async simulateDevWalletTopup(eventId: string, depositInr: number, actorUserId?: string) {
+    if (!isDevTestingMode()) {
+      throw new NotFoundException('ROUTE_NOT_FOUND');
+    }
+    if (!Number.isFinite(depositInr) || depositInr <= 0) {
+      throw new BadRequestException('POSITIVE_DEPOSIT_INR_REQUIRED');
+    }
+    const addPaise = Math.round(depositInr * 100);
+    return this.prisma.$transaction(async (tx) => {
+      const wallet = await tx.eventWallet.update({
+        where: { eventId },
+        data: { depositBalancePaise: { increment: addPaise } },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: actorUserId ?? wallet.payerWorkspaceId,
+          domain: 'billing',
+          action: 'DEV_SIMULATED_WALLET_TOPUP',
+          entityType: 'EventWallet',
+          entityId: wallet.eventId,
+          metadata: { depositInr, newBalancePaise: wallet.depositBalancePaise, simulatedDevPayment: true },
+        },
+      });
+      return {
+        simulatedDevPayment: true,
+        eventId,
+        addedInr: depositInr,
+        newBalanceInr: wallet.depositBalancePaise / 100,
+      };
     });
   }
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import {
   calculateEventGuestCheckinBilling,
   calculatePaidAssociationCharge,
@@ -6,6 +6,7 @@ import {
   DEFAULT_COMMERCIAL_TARIFF,
 } from '@ev8nt/contracts';
 import { LegalBillingDbService } from './legal-billing-db.service.js';
+import { isDevTestingMode } from '../auth/auth-db.service.js';
 
 @Controller('v1')
 export class LegalBillingController {
@@ -115,5 +116,27 @@ export class LegalBillingController {
       confirmedDistinctMainCheckins: body.confirmedDistinctMainCheckins,
       depositBalanceInr: body.depositBalanceInr,
     });
+  }
+
+  @Get('dev/mode')
+  getDevModeStatus() {
+    const enabled = isDevTestingMode();
+    return {
+      devTestingMode: enabled,
+      universalOtpHint: enabled ? '1234' : null,
+      simulatedPaymentsEnabled: enabled,
+    };
+  }
+
+  @Post('billing/dev/simulate-payment')
+  simulateDevPayment(@Body() body: { intentId: string; payerLegalName?: string }) {
+    if (!isDevTestingMode()) throw new NotFoundException('ROUTE_NOT_FOUND');
+    return this.legalBillingDb.simulateDevPayment(body.intentId, body.payerLegalName);
+  }
+
+  @Post('billing/dev/simulate-wallet-topup')
+  simulateDevWalletTopup(@Body() body: { eventId: string; depositInr: number; actorUserId?: string }) {
+    if (!isDevTestingMode()) throw new NotFoundException('ROUTE_NOT_FOUND');
+    return this.legalBillingDb.simulateDevWalletTopup(body.eventId, body.depositInr, body.actorUserId);
   }
 }

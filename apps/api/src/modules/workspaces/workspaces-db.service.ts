@@ -291,7 +291,14 @@ export class WorkspacesDbService {
   listUserWorkspaces(userId?: string) {
     return this.prisma.workspace.findMany({
       where: userId ? { OR: [{ ownerUserId: userId }, { memberships: { some: { userId } } }] } : undefined,
-      include: { memberships: { include: { user: true } }, directoryRecords: true },
+      include: {
+        memberships: { include: { user: true } },
+        directoryRecords: true,
+        events: {
+          include: { wallet: true, tasks: { orderBy: { createdAt: 'desc' } } },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }

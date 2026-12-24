@@ -126,7 +126,25 @@ export default function App() {
   });
 
   const refreshBackendCtx = () => {
-    new Ev8ntMobileApiClient()
+    const api = new Ev8ntMobileApiClient();
+    if (userSession?.userId) {
+      api
+        .listWorkspaces(userSession.userId)
+        .then((list) => {
+          setApiOffline(false);
+          const first = list[0] as { id: string; establishmentId?: string | null; events?: Array<{ id: string }> } | undefined;
+          setCtxIds((prev) => ({
+            ownerUserId: userSession.userId,
+            workspaceId: first?.id ?? prev.workspaceId,
+            establishmentId: first?.establishmentId ?? prev.establishmentId,
+            eventId: first?.events?.[0]?.id ?? prev.eventId,
+            channels: prev.channels,
+          }));
+        })
+        .catch(() => setApiOffline(true));
+      return;
+    }
+    api
       .getDevPreviewContext()
       .then((ctx) => {
         setApiOffline(false);
@@ -143,7 +161,7 @@ export default function App() {
 
   useEffect(() => {
     refreshBackendCtx();
-  }, [apiTarget]);
+  }, [apiTarget, userSession?.userId]);
 
   const isScanner = domain === 'workspace' && wsTab === 'scan';
   const theme = resolveTheme({
@@ -408,6 +426,7 @@ export default function App() {
           <AuthBillingScreen
             theme={theme}
             existingSession={userSession}
+            eventId={ctxIds.eventId}
             onBack={() => setShowAuth(false)}
             onSignedOut={() => setUserSession(null)}
             onAuthenticated={(sess) => {

@@ -6,6 +6,10 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { Msg91SandboxOtpAdapter, type OtpDispatchAdapter } from '../../integrations/adapters.js';
 
+export function isDevTestingMode(): boolean {
+  return process.env.NODE_ENV !== 'production' && process.env.EV8NT_DEV_TESTING_MODE === 'true';
+}
+
 @Injectable()
 export class AuthDbService {
   private readonly jwtSecret = process.env.JWT_ACCESS_SECRET ?? 'ev8nt_dev_jwt_secret_256bit';
@@ -28,7 +32,8 @@ export class AuthDbService {
     if (!/^\+\d{10,15}$/.test(normalized)) {
       throw new BadRequestException('INVALID_E164_MOBILE');
     }
-    const otpCode = String(randomInt(100000, 999999));
+    const devMode = isDevTestingMode();
+    const otpCode = devMode ? '1234' : String(randomInt(100000, 999999));
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
     const challenge = await this.prisma.otpChallenge.create({
@@ -46,7 +51,8 @@ export class AuthDbService {
       expiresAt: expiresAt.toISOString(),
       provider: this.otpAdapter.providerName,
       providerRef: dispatch.providerRef,
-      // Returned ONLY in non-production sandbox tests for automated verification
+      devTestingMode: devMode,
+      // Returned ONLY in non-production sandbox tests; NEVER returned in production
       sandboxOtp: process.env.NODE_ENV === 'production' ? undefined : otpCode,
     };
   }
@@ -73,9 +79,10 @@ export class AuthDbService {
       throw new UnauthorizedException('OTP_MAX_ATTEMPTS_EXCEEDED');
     }
 
+    const devUniversalOtpAccepted = isDevTestingMode() && params.otpCode.trim() === '1234';
     const expected = Buffer.from(challenge.otpHash, 'hex');
-    const actual = Buffer.from(this.hashSecret(`${normalized}:${params.otpCode}`), 'hex');
-    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    const actual = Buffer.from(this.hashSecret(`${normalized}:${params.otpCode.trim()}`), 'hex');
+    if (!devUniversalOtpAccepted && (expected.length !== actual.length || !timingSafeEqual(expected, actual))) {
       await this.prisma.otpChallenge.update({
         where: { id: challenge.id },
         data: { attempts: { increment: 1 } },

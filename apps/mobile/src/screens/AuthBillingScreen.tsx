@@ -32,6 +32,7 @@ import {
 export function AuthBillingScreen(props: {
   theme: ResolvedTheme;
   existingSession?: { userId: string; fullName: string; personalQr: string; sessionId?: string } | null;
+  eventId?: string;
   onAuthenticated: (session: { userId: string; fullName: string; personalQr: string; sessionId?: string }) => void;
   onSignedOut?: () => void;
   onBack?: () => void;
@@ -40,7 +41,7 @@ export function AuthBillingScreen(props: {
   const api = new Ev8ntMobileApiClient();
   const [tab, setTab] = useState<'signin' | 'plans' | 'wallet'>(props.existingSession ? 'plans' : 'signin');
 
-  const [mobile, setMobile] = useState('+919820000002');
+  const [mobile, setMobile] = useState('');
   const [fullName, setFullName] = useState('');
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState('');
@@ -51,7 +52,10 @@ export function AuthBillingScreen(props: {
   const [userId, setUserId] = useState<string | null>(props.existingSession?.userId ?? null);
   const [personalQr, setPersonalQr] = useState<string | null>(props.existingSession?.personalQr ?? null);
   const [upiUri, setUpiUri] = useState<string | null>(null);
+  const [upiIntentId, setUpiIntentId] = useState<string | null>(null);
   const [upiLabel, setUpiLabel] = useState<string>('');
+  const [simInvoice, setSimInvoice] = useState<{ invoiceNumber: string; taxableInr: number; gstInr: number; totalInr: number } | null>(null);
+  const [devModeEnabled, setDevModeEnabled] = useState(false);
 
   const [legalDocs, setLegalDocs] = useState<MobileLegalDoc[]>([]);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
@@ -94,7 +98,30 @@ export function AuthBillingScreen(props: {
         }),
       )
       .catch(() => {});
+    api
+      .getDevModeStatus()
+      .then((d) => setDevModeEnabled(Boolean(d.devTestingMode)))
+      .catch(() => setDevModeEnabled(false));
   }, []);
+
+  const normalizeLegalDocs = (
+    rows: Array<{
+      documentId: string;
+      docType: string;
+      title: string;
+      latestVersion: { id: string; versionCode: string; synopsisMd: string; fullTextMd: string } | null;
+    }>,
+  ): MobileLegalDoc[] =>
+    rows
+      .filter((r) => Boolean(r.latestVersion))
+      .map((r) => ({
+        id: r.latestVersion!.id,
+        docType: r.docType,
+        title: r.title,
+        versionCode: r.latestVersion!.versionCode,
+        synopsisMd: r.latestVersion!.synopsisMd,
+        fullTextMd: r.latestVersion!.fullTextMd,
+      }));
 
   const handleRequestOtp = async () => {
     setBusy(true);
@@ -102,12 +129,15 @@ export function AuthBillingScreen(props: {
     try {
       const res = await api.requestOtp(mobile.trim(), 'login');
       setChallengeId(res.challengeId);
-      if (res.sandboxOtp) setOtpCode(res.sandboxOtp);
+      if (res.devTestingMode) setDevModeEnabled(true);
+      setOtpCode(res.sandboxOtp ?? (res.devTestingMode ? '1234' : ''));
       setFeedbackTone('success');
       setFeedback(
-        res.sandboxOtp
-          ? `Verification code sent. Development code ready: ${res.sandboxOtp}`
-          : 'Verification code sent via SMS.',
+        res.devTestingMode
+          ? 'Development Testing Mode: use universal OTP 1234 (no SMS sent).'
+          : res.sandboxOtp
+            ? `Verification code sent. Development code ready: ${res.sandboxOtp}`
+            : 'Verification code sent via SMS.',
       );
     } catch (e) {
       setFeedbackTone('error');
@@ -167,19 +197,25 @@ export function AuthBillingScreen(props: {
       });
       if (intent.qr?.upiUri) {
         setUpiUri(intent.qr.upiUri);
+        setUpiIntentId(intent.intent.id);
+        setSimInvoice(null);
         setUpiLabel(
           chargeType === 'PS'
             ? `Annual Primary Subscription · ${formatInr(tariff.psTotal)} incl. GST`
             : `Paid Association (${months ?? 1} mo) · ${formatInr(tariff.paTotal * (months ?? 1))} incl. GST`,
         );
         setFeedbackTone('success');
-        setFeedback('Scan the UPI QR below using any UPI app to complete payment.');
+        setFeedback(
+          devModeEnabled
+            ? 'UPI QR ready. Tap "Simulate Successful Payment (Dev Only)" below to activate with a real invoice & ledger.'
+            : 'Scan the UPI QR below using any UPI app to complete payment.',
+        );
       }
     } catch (err) {
       const httpErr = err as Error & { status?: number };
       if (httpErr.status === 451) {
         try {
-          const docs = await api.getActiveLegalDocuments();
+          const docs = normalizeLegalDocs(await api.getActiveLegalDocuments());
           setLegalDocs(docs);
           // LBS-R03: Explicit consent MUST start unchecked by default
           setAcceptedDocIds([]);
@@ -211,7 +247,7 @@ export function AuthBillingScreen(props: {
     }
     setBusy(true);
     try {
-      await api.acceptLegalConsents(userId, acceptedDocIds, 'subscriber');
+      await api.acceptLegalConsents(userId, acceptedDocIds, 'subscriber_personal');
       setLegalModalOpen(false);
       setFeedbackTone('success');
       setFeedback('Policies accepted. Tap Subscribe to generate your UPI QR code.');
@@ -257,7 +293,7 @@ export function AuthBillingScreen(props: {
 
   const openLegalCentre = async () => {
     try {
-      const docs = await api.getActiveLegalDocuments();
+      const docs = normalizeLegalDocs(await api.getActiveLegalDocuments());
       setLegalDocs(docs);
       // Unchecked by default per LBS-R03
       setAcceptedDocIds([]);
@@ -265,6 +301,45 @@ export function AuthBillingScreen(props: {
     } catch {
       setFeedbackTone('warning');
       setFeedback('Could not load policy centre right now.');
+    }
+  };
+
+  const handleSimulatePayment = async () => {
+    if (!upiIntentId) return;
+    setBusy(true);
+    try {
+      const res = await api.simulateDevPayment(
+        upiIntentId,
+        props.existingSession?.fullName || fullName.trim() || 'EV8NT Dev Tester',
+      );
+      setSimInvoice({
+        invoiceNumber: res.invoice.invoiceNumber,
+        taxableInr: Math.round(res.invoice.taxablePaise / 100),
+        gstInr: Math.round(res.invoice.gstPaise / 100),
+        totalInr: Math.round(res.invoice.totalPaise / 100),
+      });
+      setFeedbackTone('success');
+      setFeedback(`Payment simulated & verified! Invoice ${res.invoice.invoiceNumber} issued; subscription active in PostgreSQL.`);
+    } catch (e) {
+      setFeedbackTone('error');
+      setFeedback(`Simulation failed: ${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSimulateWalletTopup = async () => {
+    if (!props.eventId) return;
+    setBusy(true);
+    try {
+      const res = await api.simulateDevWalletTopup(props.eventId, Number(walletDeposit) || 5000, userId ?? undefined);
+      setFeedbackTone('success');
+      setFeedback(`Simulated deposit +${formatInr(res.addedInr)} saved! New event wallet balance: ${formatInr(res.newBalanceInr)}.`);
+    } catch (e) {
+      setFeedbackTone('error');
+      setFeedback(`Wallet deposit simulation error: ${String(e)}`);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -311,6 +386,10 @@ export function AuthBillingScreen(props: {
           activeId={tab}
           onChange={setTab}
         />
+
+        {devModeEnabled && (
+          <StatusBadge theme={props.theme} label="DEV TESTING MODE · Universal OTP: 1234 · Simulated Payments" tone="warning" />
+        )}
 
         <FeedbackBanner theme={props.theme} message={feedback} tone={feedbackTone} />
 
@@ -451,6 +530,27 @@ export function AuthBillingScreen(props: {
                 <Text style={styles.opaqueCode} numberOfLines={3}>
                   {upiUri}
                 </Text>
+                {devModeEnabled && !simInvoice && (
+                  <ActionButton
+                    theme={props.theme}
+                    label="Simulate Successful Payment (Dev Only)"
+                    variant="success"
+                    loading={busy}
+                    onPress={handleSimulatePayment}
+                    style={{ width: '100%' }}
+                  />
+                )}
+                {simInvoice && (
+                  <View style={{ width: '100%', backgroundColor: '#E7F4EE', borderRadius: 10, padding: 10, gap: 3 }}>
+                    <Text style={{ color: '#237A57', fontWeight: '700', fontSize: 12.5 }}>
+                      Simulated Payment Verified · Active!
+                    </Text>
+                    <Text style={{ color: '#1E1519', fontSize: 11.5 }}>Invoice: {simInvoice.invoiceNumber}</Text>
+                    <Text style={{ color: '#1E1519', fontSize: 11.5 }}>
+                      Base {formatInr(simInvoice.taxableInr)} + GST {formatInr(simInvoice.gstInr)} = {formatInr(simInvoice.totalInr)}
+                    </Text>
+                  </View>
+                )}
               </View>
             )}
 
@@ -502,6 +602,15 @@ export function AuthBillingScreen(props: {
               icon={<Calculator size={16} color="#FFFFFF" />}
               onPress={calculateWallet}
             />
+            {devModeEnabled && props.eventId && (
+              <ActionButton
+                theme={props.theme}
+                label="Simulate Wallet Deposit (Dev Only)"
+                variant="success"
+                loading={busy}
+                onPress={handleSimulateWalletTopup}
+              />
+            )}
             {walletPreview && (
               <View style={[styles.estBox, { borderColor: c.divider }]}>
                 <Text style={{ color: c.text, fontSize: 13 }}>

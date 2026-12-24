@@ -8,6 +8,7 @@ import { Ev8ntMobileApiClient } from '../services/api-client';
 import {
   ActionButton,
   FeedbackBanner,
+  FormField,
   QrMatrixGraphic,
   ScreenHeader,
   SectionHeader,
@@ -43,6 +44,12 @@ export function BusinessMicrositeScreen(props: {
   } | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [svcModalOpen, setSvcModalOpen] = useState(false);
+  const [svcTitle, setSvcTitle] = useState('');
+  const [svcDesc, setSvcDesc] = useState('');
+  const [svcMinInr, setSvcMinInr] = useState('250000');
+  const [svcCat, setSvcCat] = useState('venues');
+  const [svcBasis, setSvcBasis] = useState('Event');
   const [portfolioItems, setPortfolioItems] = useState<
     Array<{ id: string; uri?: string; source?: ReturnType<typeof require>; caption: string; status: 'cleared' | 'pending' | 'quarantined' }>
   >([
@@ -218,7 +225,12 @@ export function BusinessMicrositeScreen(props: {
           </Pressable>
         </ScrollView>
 
-        <SectionHeader theme={props.theme} title="Independent Service Listings" />
+        <SectionHeader
+          theme={props.theme}
+          title="Independent Service Listings"
+          actionLabel={live?.id ? '+ Add Service' : undefined}
+          onAction={live?.id ? () => setSvcModalOpen(true) : undefined}
+        />
         {listings.map((svc) => (
           <SurfaceCard key={svc.id} theme={props.theme}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -261,6 +273,39 @@ export function BusinessMicrositeScreen(props: {
         <QrMatrixGraphic value={micrositeUri} size={172} />
         <Text style={{ textAlign: 'center', fontSize: 13, fontWeight: '700', color: c.text }}>{name}</Text>
         <Text style={{ textAlign: 'center', fontSize: 12, color: c.muted }}>{micrositeUri}</Text>
+      </SheetModal>
+
+      <SheetModal theme={props.theme} visible={svcModalOpen} title="Add Service Listing" onClose={() => setSvcModalOpen(false)}>
+        <FormField theme={props.theme} label="Service Title" value={svcTitle} onChangeText={setSvcTitle} placeholder="e.g. Full Wedding Décor & Lighting" />
+        <FormField theme={props.theme} label="Description" value={svcDesc} onChangeText={setSvcDesc} placeholder="Scope, seating capacity, deliverables..." multiline />
+        <FormField theme={props.theme} label="Category Slug" value={svcCat} onChangeText={setSvcCat} placeholder="venues / decor / photography / catering" />
+        <FormField theme={props.theme} label="Minimum Commercial Value (₹)" value={svcMinInr} onChangeText={setSvcMinInr} keyboardType="number-pad" />
+        <FormField theme={props.theme} label="Pricing Basis" value={svcBasis} onChangeText={setSvcBasis} placeholder="Event / Day / Plate" />
+        <ActionButton
+          theme={props.theme}
+          label="Publish Service Listing"
+          onPress={async () => {
+            if (!live?.id || !svcTitle.trim()) return;
+            try {
+              await api.createServiceListing(live.id, {
+                primaryCategorySlug: svcCat.trim() || 'venues',
+                title: svcTitle.trim(),
+                description: svcDesc.trim() || svcTitle.trim(),
+                minCommercialValueInr: Number(svcMinInr) || 100000,
+                pricingBasis: svcBasis.trim() || 'Event',
+                coverageLocations: [city],
+              });
+              const updated = await api.getEstablishmentBySlug(props.slug);
+              setLive(updated);
+              setSvcTitle('');
+              setSvcDesc('');
+              setSvcModalOpen(false);
+              setNotice('Service listing saved & published in PostgreSQL!');
+            } catch (e) {
+              setNotice(`Could not publish service: ${String(e)}`);
+            }
+          }}
+        />
       </SheetModal>
     </View>
   );

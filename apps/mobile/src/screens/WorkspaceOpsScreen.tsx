@@ -84,8 +84,33 @@ export function WorkspaceOpsScreen(props: {
 
   const reload = async () => {
     try {
+      if (props.userId) {
+        const list = (await api.listWorkspaces(props.userId)) as Array<{
+          id: string;
+          name: string;
+          ownerUserId: string;
+          events?: Array<{
+            id: string;
+            name: string;
+            eventType: string;
+            city: string | null;
+            tasks: Array<{ id: string; title: string; progressSteps: number; status: string }>;
+          }>;
+        }>;
+        setOwnerId(props.userId);
+        if (list.length > 0) {
+          setWsId(list[0]!.id);
+          setWorkspaceName(list[0]!.name);
+          setEvents(list[0]!.events ?? []);
+          return;
+        }
+        setWsId(null);
+        setWorkspaceName('My Workspace');
+        setEvents([]);
+        return;
+      }
       const ctx = await api.getDevPreviewContext();
-      setOwnerId(props.userId ?? ctx.ownerUserId);
+      setOwnerId(ctx.ownerUserId);
       setWsId(ctx.workspaceId);
       if (ctx.workspaceName) setWorkspaceName(ctx.workspaceName);
       setEvents(ctx.events);
@@ -97,7 +122,7 @@ export function WorkspaceOpsScreen(props: {
 
   useEffect(() => {
     reload().catch(() => {});
-  }, []);
+  }, [props.userId]);
 
   const totalTasks = events.reduce((sum, e) => sum + e.tasks.length, 0);
   const approvedTasks = events.reduce((sum, e) => sum + e.tasks.filter((t) => t.status === 'approved').length, 0);
