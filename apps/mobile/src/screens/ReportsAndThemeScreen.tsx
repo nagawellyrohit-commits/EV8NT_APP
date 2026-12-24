@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BarChart3, Download, Palette, Search, ShieldCheck, Sparkles } from 'lucide-react-native';
 import {
   EV8NT_PALETTES,
   type PaletteName,
@@ -7,8 +8,29 @@ import {
   type SurfaceTreatment,
   type ThemeMode,
 } from '@ev8nt/design-tokens';
-import { CANONICAL_REPORTS } from '@ev8nt/report-specs';
-import { Ev8ntMobileApiClient } from '../services/api-client';
+import { CANONICAL_REPORTS, type ReportRoleFamily } from '@ev8nt/report-specs';
+import { Ev8ntMobileApiClient, type MobileReportResult } from '../services/api-client';
+import {
+  ActionButton,
+  FeedbackBanner,
+  ScreenHeader,
+  SegmentedTabs,
+  SheetModal,
+  StatusBadge,
+  SurfaceCard,
+} from '../components/Ev8ntUi';
+
+const ROLE_FAMILIES: Array<{ id: 'all' | ReportRoleFamily; label: string }> = [
+  { id: 'all', label: 'All (136)' },
+  { id: 'provider_admin', label: 'Provider' },
+  { id: 'marketplace_admin', label: 'Marketplace' },
+  { id: 'event_operations', label: 'Events' },
+  { id: 'workspace_partner_client', label: 'Workspace' },
+  { id: 'vendor', label: 'Vendor' },
+  { id: 'individual_user', label: 'Personal' },
+  { id: 'personal_guest', label: 'Guest' },
+  { id: 'marketplace_publisher', label: 'Publisher' },
+];
 
 export function ReportsAndThemeScreen(props: {
   theme: ResolvedTheme;
@@ -16,87 +38,292 @@ export function ReportsAndThemeScreen(props: {
   mode: ThemeMode;
   treatment: SurfaceTreatment;
   onChangeTheme: (next: { palette?: PaletteName; mode?: ThemeMode; treatment?: SurfaceTreatment }) => void;
+  onBack?: () => void;
 }) {
   const { colors: c } = props.theme;
-  const [selectedReport, setSelectedReport] = useState('U06');
-  const [reportJson, setReportJson] = useState<string>('Tap Execute Live SQL to query PostgreSQL 16.');
+  const api = new Ev8ntMobileApiClient();
+  const [tab, setTab] = useState<'reports' | 'theme'>('reports');
+  const [roleFilter, setRoleFilter] = useState<'all' | ReportRoleFamily>('all');
+  const [search, setSearch] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [activeReport, setActiveReport] = useState<MobileReportResult | null>(null);
+  const [notice, setNotice] = useState('');
+
+  const filteredReports = useMemo(() => {
+    return CANONICAL_REPORTS.filter((r) => {
+      if (roleFilter !== 'all' && r.roleFamily !== roleFilter) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        return r.id.toLowerCase().includes(q) || r.title.toLowerCase().includes(q);
+      }
+      return true;
+    });
+  }, [roleFilter, search]);
 
   const runReport = async (id: string) => {
-    setSelectedReport(id);
-    setReportJson(`Executing ${id}...`);
+    setBusyId(id);
+    setNotice('');
     try {
-      const res = await new Ev8ntMobileApiClient().executeCanonicalReport(id);
-      setReportJson(JSON.stringify(res, null, 2));
-    } catch (e) {
-      setReportJson(`Offline / Error: ${String(e)}`);
+      const res = await api.executeCanonicalReport(id);
+      setActiveReport(res);
+    } catch {
+      setNotice(`Could not execute report ${id} right now. Check server connectivity in Profile.`);
+    } finally {
+      setBusyId(null);
     }
   };
 
+  const openExport = (reportId: string, fmt: 'csv' | 'excel' | 'pdf_html' | 'json') => {
+    const url = api.getReportExportUrl(reportId, fmt);
+    Linking.openURL(url).catch(() => setNotice(`Export URL ready: ${url}`));
+  };
+
   return (
-    <ScrollView contentContainerStyle={[styles.pad, { backgroundColor: c.canvas }]}>
-      <Text style={[styles.h1, { color: c.text }]}>Theme Studio (5 Palettes × 4 Treatments)</Text>
-      <View style={[styles.card, { borderColor: c.divider }]}>
-        <Text style={[styles.sub, { color: c.muted }]}>Palettes</Text>
-        <View style={styles.chipRow}>
-          {(Object.keys(EV8NT_PALETTES) as PaletteName[]).map((p) => (
-            <Pressable
-              key={p}
-              onPress={() => props.onChangeTheme({ palette: p })}
-              style={[styles.chip, { borderColor: c.divider, backgroundColor: props.palette === p ? c.accent : 'transparent' }]}
-            >
-              <Text style={{ color: props.palette === p ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>{p}</Text>
-            </Pressable>
-          ))}
-        </View>
+    <View style={{ flex: 1, backgroundColor: c.canvas }}>
+      <ScreenHeader
+        theme={props.theme}
+        title="Reports & Theme Studio"
+        subtitle={`Explore all ${CANONICAL_REPORTS.length} live reports or customise your EV8NT appearance.`}
+        onBack={props.onBack}
+        backLabel="Back"
+      />
+      <ScrollView contentContainerStyle={styles.pad}>
+        <SegmentedTabs
+          theme={props.theme}
+          tabs={[
+            { id: 'reports', label: `Reports (${CANONICAL_REPORTS.length})` },
+            { id: 'theme', label: 'Theme Studio' },
+          ]}
+          activeId={tab}
+          onChange={setTab}
+        />
 
-        <Text style={[styles.sub, { color: c.muted, marginTop: 8 }]}>Mode & Surface Treatment</Text>
-        <View style={styles.chipRow}>
-          {(['light', 'dark'] as ThemeMode[]).map((m) => (
-            <Pressable
-              key={m}
-              onPress={() => props.onChangeTheme({ mode: m })}
-              style={[styles.chip, { borderColor: c.divider, backgroundColor: props.mode === m ? c.accent : 'transparent' }]}
-            >
-              <Text style={{ color: props.mode === m ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>{m}</Text>
-            </Pressable>
-          ))}
-          {(['control-deck', 'glassmorphism', 'neumorphism', 'minimalism'] as SurfaceTreatment[]).map((t) => (
-            <Pressable
-              key={t}
-              onPress={() => props.onChangeTheme({ treatment: t })}
-              style={[styles.chip, { borderColor: c.divider, backgroundColor: props.treatment === t ? c.accent : 'transparent' }]}
-            >
-              <Text style={{ color: props.treatment === t ? '#FFF' : c.text, fontWeight: '600', fontSize: 11.5 }}>{t}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
+        <FeedbackBanner theme={props.theme} message={notice} tone="warning" />
 
-      <Text style={[styles.h1, { color: c.text }]}>All {CANONICAL_REPORTS.length} Canonical Reports (incl. U06)</Text>
-      <View style={[styles.card, { borderColor: c.divider }]}>
-        <View style={styles.chipRow}>
-          {['P01', 'P11', 'M03', 'E15', 'E19', 'U06', 'G05', 'MP01'].map((id) => (
-            <Pressable
-              key={id}
-              onPress={() => runReport(id)}
-              style={[styles.chip, { borderColor: c.divider, backgroundColor: selectedReport === id ? c.accent : 'transparent' }]}
-            >
-              <Text style={{ color: selectedReport === id ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>{id}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <Text style={[styles.codeBox, { color: c.text, borderColor: c.divider }]}>{reportJson}</Text>
-      </View>
-    </ScrollView>
+        {tab === 'theme' ? (
+          <>
+            <SurfaceCard theme={props.theme}>
+              <View style={styles.rowGap}>
+                <Palette size={19} color={c.accent} />
+                <Text style={[styles.h2, { color: c.text }]}>Color Palettes</Text>
+              </View>
+              <View style={styles.chipWrap}>
+                {(Object.keys(EV8NT_PALETTES) as PaletteName[]).map((p) => {
+                  const swatch = EV8NT_PALETTES[p].light.accent;
+                  const active = props.palette === p;
+                  return (
+                    <Pressable
+                      key={p}
+                      onPress={() => props.onChangeTheme({ palette: p })}
+                      style={[
+                        styles.paletteCard,
+                        { borderColor: active ? swatch : c.divider, borderWidth: active ? 2 : 1 },
+                      ]}
+                    >
+                      <View style={[styles.swatchCircle, { backgroundColor: swatch }]} />
+                      <Text style={{ fontSize: 13, fontWeight: active ? '700' : '600', color: c.text }}>
+                        {p[0]!.toUpperCase() + p.slice(1)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </SurfaceCard>
+
+            <SurfaceCard theme={props.theme}>
+              <Text style={[styles.h2, { color: c.text }]}>Appearance Mode</Text>
+              <SegmentedTabs
+                theme={props.theme}
+                tabs={[
+                  { id: 'light', label: 'Light Mode' },
+                  { id: 'dark', label: 'Dark Mode' },
+                ]}
+                activeId={props.mode}
+                onChange={(m) => props.onChangeTheme({ mode: m })}
+              />
+            </SurfaceCard>
+
+            <SurfaceCard theme={props.theme}>
+              <View style={styles.rowGap}>
+                <Sparkles size={18} color={c.accent} />
+                <Text style={[styles.h2, { color: c.text }]}>Surface Treatment</Text>
+              </View>
+              <View style={styles.chipWrap}>
+                {(
+                  [
+                    ['control-deck', 'Control Deck'],
+                    ['glassmorphism', 'Glassmorphism'],
+                    ['neumorphism', 'Neumorphism'],
+                    ['minimalism', 'Minimalism'],
+                  ] as const
+                ).map(([id, label]) => {
+                  const active = props.treatment === id;
+                  return (
+                    <Pressable
+                      key={id}
+                      onPress={() => props.onChangeTheme({ treatment: id })}
+                      style={[
+                        styles.chip,
+                        { borderColor: active ? c.accent : c.divider, backgroundColor: active ? c.accent : 'transparent' },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: active ? '#FFF' : c.text }}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                <ShieldCheck size={15} color={c.success} />
+                <Text style={{ fontSize: 11.5, color: c.muted, flex: 1 }}>
+                  QR codes, live scanner, UPI checkout, and safety screens always stay opaque and high contrast.
+                </Text>
+              </View>
+            </SurfaceCard>
+          </>
+        ) : (
+          <>
+            <View style={[styles.searchBox, { borderColor: c.divider, backgroundColor: props.theme.mode === 'dark' ? '#1E181D' : '#FAF8F9' }]}>
+              <Search size={17} color={c.muted} />
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                placeholder="Search report ID or title (e.g. P01, U06, Guest)..."
+                placeholderTextColor={c.muted}
+                style={{ flex: 1, fontSize: 13.5, color: c.text, paddingVertical: 6 }}
+              />
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>
+              {ROLE_FAMILIES.map((rf) => {
+                const active = roleFilter === rf.id;
+                return (
+                  <Pressable
+                    key={rf.id}
+                    onPress={() => setRoleFilter(rf.id)}
+                    style={[
+                      styles.chip,
+                      { borderColor: active ? c.accent : c.divider, backgroundColor: active ? c.accent : 'transparent' },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#FFF' : c.text }}>
+                      {rf.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <Text style={{ fontSize: 12, color: c.muted }}>
+              Showing {filteredReports.length} of {CANONICAL_REPORTS.length} canonical reports.
+            </Text>
+
+            {filteredReports.slice(0, 40).map((rep) => (
+              <SurfaceCard key={rep.id} theme={props.theme}>
+                <View style={styles.rowBetween}>
+                  <View style={styles.rowGap}>
+                    <BarChart3 size={16} color={c.accent} />
+                    <StatusBadge theme={props.theme} label={rep.id} tone="accent" />
+                  </View>
+                  <StatusBadge theme={props.theme} label={rep.roleFamily.replace(/_/g, ' ')} tone="neutral" />
+                </View>
+                <Text style={{ fontSize: 14.5, fontWeight: '700', color: c.text }}>{rep.title}</Text>
+                <Text style={{ fontSize: 12, color: c.muted, lineHeight: 17 }} numberOfLines={2}>
+                  {rep.measures}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <ActionButton
+                    theme={props.theme}
+                    label="Run Live Report"
+                    loading={busyId === rep.id}
+                    onPress={() => runReport(rep.id)}
+                    compact
+                    style={{ flex: 1 }}
+                  />
+                  <ActionButton
+                    theme={props.theme}
+                    label="CSV"
+                    variant="outline"
+                    icon={<Download size={13} color={c.text} />}
+                    onPress={() => openExport(rep.id, 'csv')}
+                    compact
+                  />
+                </View>
+              </SurfaceCard>
+            ))}
+
+            {filteredReports.length > 40 && (
+              <Text style={{ fontSize: 12, color: c.muted, textAlign: 'center', marginTop: 4 }}>
+                Showing first 40 matches. Narrow your search or select a role family above to view all {filteredReports.length}.
+              </Text>
+            )}
+          </>
+        )}
+      </ScrollView>
+
+      <SheetModal
+        theme={props.theme}
+        visible={Boolean(activeReport)}
+        title={activeReport ? `${activeReport.reportId} · ${activeReport.title}` : 'Report Result'}
+        onClose={() => setActiveReport(null)}
+      >
+        {activeReport && (
+          <>
+            <StatusBadge
+              theme={props.theme}
+              label={`Status: ${activeReport.truthState.toUpperCase()}`}
+              tone={activeReport.truthState === 'actual' ? 'success' : 'info'}
+            />
+            {Object.entries(activeReport.metrics ?? {}).map(([k, v]) => (
+              <View key={k} style={[styles.kvRow, { borderBottomColor: c.divider }]}>
+                <Text style={{ fontSize: 12.5, color: c.muted, flex: 1 }}>{k}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: c.text, maxWidth: '55%', textAlign: 'right' }}>
+                  {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                </Text>
+              </View>
+            ))}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              <ActionButton theme={props.theme} label="CSV" variant="outline" compact onPress={() => openExport(activeReport.reportId, 'csv')} style={{ flex: 1 }} />
+              <ActionButton theme={props.theme} label="Excel" variant="outline" compact onPress={() => openExport(activeReport.reportId, 'excel')} style={{ flex: 1 }} />
+              <ActionButton theme={props.theme} label="PDF" variant="outline" compact onPress={() => openExport(activeReport.reportId, 'pdf_html')} style={{ flex: 1 }} />
+            </View>
+          </>
+        )}
+      </SheetModal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: 20, gap: 14, paddingBottom: 40 },
-  h1: { fontSize: 19, fontWeight: '700' },
-  sub: { fontSize: 12, fontWeight: '600' },
-  card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
-  codeBox: { fontFamily: 'monospace', fontSize: 11, borderWidth: 1, borderRadius: 8, padding: 10 },
+  pad: { padding: 20, gap: 13, paddingBottom: 36 },
+  rowGap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  h2: { fontSize: 15.5, fontWeight: '700' },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  paletteCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  swatchCircle: { width: 14, height: 14, borderRadius: 7 },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1 },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  kvRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
 });

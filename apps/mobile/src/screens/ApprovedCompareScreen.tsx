@@ -1,19 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArrowLeft, Sparkles } from 'lucide-react-native';
+import { ArrowLeft, Check, Plus, Sparkles } from 'lucide-react-native';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
+import { FALLBACK_VENUES, type VenueResultRow } from './ApprovedResultsScreen';
+import { SheetModal, formatInr } from '../components/Ev8ntUi';
 
-const MERIDIAN_IMG = require('../../assets/images/meridian-hd.jpg');
-const IVORY_IMG = require('../../assets/images/venue-banquet-hd.jpg');
-
-const COMPARISON_ROWS = [
-  { label: 'Minimum Fee', a: 'Above ₹5L', b: 'Above ₹6L' },
-  { label: 'Pricing Basis', a: 'Per Event', b: 'Per Event' },
-  { label: 'Capacity', a: '350 Guests', b: '450 Guests' },
-  { label: 'Location', a: 'Mumbai', b: 'Mumbai' },
-  { label: 'Setting', a: 'Indoor', b: 'Indoor' },
-  { label: 'Availability', a: 'On Request', b: 'On Request' },
-];
+function compactFee(minInr: number): string {
+  if (minInr >= 100000) {
+    const lakhs = minInr / 100000;
+    return `Above ₹${Number.isInteger(lakhs) ? lakhs : lakhs.toFixed(1)}L`;
+  }
+  return `Above ${formatInr(minInr)}`;
+}
 
 /**
  * Faithful Native React Native reproduction of Approved Original Specimen:
@@ -21,10 +19,40 @@ const COMPARISON_ROWS = [
  */
 export function ApprovedCompareScreen(props: {
   theme: ResolvedTheme;
+  initialIds?: string[];
   onBack: () => void;
   onCreateEnquiry: () => void;
+  onOpenAskEv8nt?: () => void;
 }) {
   const { colors: c } = props.theme;
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [selected, setSelected] = useState<VenueResultRow[]>(() => {
+    if (props.initialIds && props.initialIds.length >= 2) {
+      const matched = FALLBACK_VENUES.filter((v) => props.initialIds!.includes(v.id));
+      if (matched.length >= 2) return matched.slice(0, 3);
+    }
+    return [FALLBACK_VENUES[0]!, FALLBACK_VENUES[1]!];
+  });
+
+  const toggleVenue = (v: VenueResultRow) => {
+    setSelected((prev) => {
+      if (prev.some((x) => x.id === v.id)) {
+        return prev.length > 2 ? prev.filter((x) => x.id !== v.id) : prev;
+      }
+      if (prev.length >= 3) return [prev[0]!, prev[1]!, v];
+      return [...prev, v];
+    });
+  };
+
+  const rows: Array<{ label: string; value: (v: VenueResultRow) => string }> = [
+    { label: 'Minimum Fee', value: (v) => compactFee(v.minInr) },
+    { label: 'Pricing Basis', value: (v) => `Per ${v.basis}` },
+    { label: 'Capacity', value: (v) => `${v.capacityNum} Guests` },
+    { label: 'Location', value: (v) => v.city },
+    { label: 'Setting', value: (v) => v.setting },
+    { label: 'Availability', value: () => 'On Request' },
+  ];
+
   return (
     <ScrollView contentContainerStyle={[styles.pad, { backgroundColor: c.canvas }]}>
       <View style={styles.rowBetween}>
@@ -32,37 +60,46 @@ export function ApprovedCompareScreen(props: {
           <ArrowLeft size={18} strokeWidth={2.2} color={c.accent} />
           <Text style={[styles.backText, { color: c.accent }]}>Saved</Text>
         </Pressable>
-        <View style={[styles.askPill, { borderColor: c.divider, backgroundColor: c.canvas }]}>
+        <Pressable
+          onPress={props.onOpenAskEv8nt}
+          style={[styles.askPill, { borderColor: c.divider, backgroundColor: c.canvas }]}
+        >
           <Sparkles size={14} strokeWidth={1.9} color={c.accent} />
           <Text style={[styles.askText, { color: c.accent }]}>Ask EV8NT</Text>
-        </View>
+        </Pressable>
       </View>
 
       <View style={styles.rowBetween}>
         <Text style={[styles.screenTitle, { color: c.text }]}>Compare Venues</Text>
-        <Text style={[styles.addLink, { color: c.accent }]}>Add Venue</Text>
+        <Pressable onPress={() => setPickerOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Plus size={15} color={c.accent} strokeWidth={2.4} />
+          <Text style={[styles.addLink, { color: c.accent }]}>Add Venue</Text>
+        </Pressable>
       </View>
 
       {/* Side-by-Side Photo Header */}
       <View style={styles.headerGrid}>
         <View style={styles.labelCol} />
-        <View style={styles.valCol}>
-          <Image source={MERIDIAN_IMG} style={styles.thumb} resizeMode="cover" />
-          <Text style={[styles.venueName, { color: c.text }]}>Grand Meridian{'\n'}Ballroom</Text>
-        </View>
-        <View style={styles.valCol}>
-          <Image source={IVORY_IMG} style={styles.thumb} resizeMode="cover" />
-          <Text style={[styles.venueName, { color: c.text }]}>Ivory Pavilion</Text>
-        </View>
+        {selected.map((v) => (
+          <View key={v.id} style={styles.valCol}>
+            <Image source={v.image} style={styles.thumb} resizeMode="cover" />
+            <Text numberOfLines={2} style={[styles.venueName, { color: c.text }]}>
+              {v.name}
+            </Text>
+          </View>
+        ))}
       </View>
 
       {/* Exact Attribute Comparison Rows */}
       <View style={[styles.table, { borderTopColor: c.divider }]}>
-        {COMPARISON_ROWS.map((row) => (
+        {rows.map((row) => (
           <View key={row.label} style={[styles.tableRow, { borderBottomColor: c.divider }]}>
             <Text style={[styles.labelCol, styles.rowLabel, { color: c.muted }]}>{row.label}</Text>
-            <Text style={[styles.valCol, styles.rowVal, { color: c.text }]}>{row.a}</Text>
-            <Text style={[styles.valCol, styles.rowVal, { color: c.text }]}>{row.b}</Text>
+            {selected.map((v) => (
+              <Text key={v.id} style={[styles.valCol, styles.rowVal, { color: c.text }]}>
+                {row.value(v)}
+              </Text>
+            ))}
           </View>
         ))}
       </View>
@@ -74,6 +111,31 @@ export function ApprovedCompareScreen(props: {
       <Pressable style={[styles.cta, { backgroundColor: c.accent }]} onPress={props.onCreateEnquiry}>
         <Text style={styles.ctaText}>Create Enquiry</Text>
       </Pressable>
+
+      <SheetModal theme={props.theme} visible={pickerOpen} title="Choose Venues to Compare (2–3)" onClose={() => setPickerOpen(false)}>
+        {FALLBACK_VENUES.map((v) => {
+          const active = selected.some((x) => x.id === v.id);
+          return (
+            <Pressable
+              key={v.id}
+              onPress={() => toggleVenue(v)}
+              style={[
+                styles.pickerRow,
+                { borderColor: active ? c.accent : c.divider, backgroundColor: active ? '#F6EFF2' : 'transparent' },
+              ]}
+            >
+              <Image source={v.image} style={styles.pickerThumb} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: '#30272D', fontWeight: '700', fontSize: 14 }}>{v.name}</Text>
+                <Text style={{ color: '#685E64', fontSize: 12 }}>
+                  {v.city} · {v.capacityNum} Guests · {compactFee(v.minInr)}
+                </Text>
+              </View>
+              {active ? <Check size={18} color={c.accent} strokeWidth={2.5} /> : null}
+            </Pressable>
+          );
+        })}
+      </SheetModal>
     </ScrollView>
   );
 }
@@ -96,15 +158,24 @@ const styles = StyleSheet.create({
   screenTitle: { fontSize: 25, fontWeight: '700', letterSpacing: -0.4 },
   addLink: { fontSize: 13, fontWeight: '700' },
   headerGrid: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  labelCol: { width: '28%' },
+  labelCol: { width: '26%' },
   valCol: { flex: 1, alignItems: 'center' },
   thumb: { width: '100%', height: 78, borderRadius: 10, marginBottom: 6 },
-  venueName: { fontSize: 12.5, fontWeight: '700', textAlign: 'center', lineHeight: 16 },
+  venueName: { fontSize: 12, fontWeight: '700', textAlign: 'center', lineHeight: 16 },
   table: { borderTopWidth: 1 },
   tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, gap: 10 },
   rowLabel: { fontSize: 12.5, fontWeight: '600' },
-  rowVal: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  rowVal: { fontSize: 12.5, fontWeight: '700', textAlign: 'center' },
   disclaimer: { fontSize: 12, marginTop: 4 },
   cta: { borderRadius: 12, paddingVertical: 15, alignItems: 'center', marginTop: 8 },
   ctaText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 8,
+  },
+  pickerThumb: { width: 52, height: 42, borderRadius: 8 },
 });

@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Camera, CheckCircle2, CloudUpload, Gift, ShieldCheck, WifiOff } from 'lucide-react-native';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
 import type { MobileShellController } from '../shell';
 import { parseEv8ntQrCode } from '../services/device-services';
 import { Ev8ntMobileApiClient } from '../services/api-client';
 
 /**
- * Native High-Contrast Live QR Scanner Screen (SCAN-01..05):
- * Enforces opaque critical surface override regardless of Theme Studio treatment.
- * Uses real expo-camera CameraView on Android/iOS with local offline queue dedupe & idempotent batch sync.
+ * High-Contrast Opaque Live QR Scanner Screen:
+ * Always stays opaque and high-contrast regardless of Theme Studio treatment
+ * to guarantee instant gate scanning reliability in bright or low light.
  */
 export function LiveQrScannerScreen(props: {
   theme: ResolvedTheme;
@@ -20,34 +21,51 @@ export function LiveQrScannerScreen(props: {
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraActive, setCameraActive] = useState(false);
   const [scanMode, setScanMode] = useState<'entry' | 'gift' | 'activity'>('entry');
+  const [gateLabel, setGateLabel] = useState('Gate 1-A');
+  const [giftName, setGiftName] = useState('Welcome Hamper');
   const [qrInput, setQrInput] = useState('E_GST:reg-demo-001');
   const [pendingCount, setPendingCount] = useState(props.shell.getPendingOfflineCount());
-  const [feedback, setFeedback] = useState('Camera QR Ready · Strictly Opaque High-Contrast Mode');
+  const [history, setHistory] = useState<Array<{ token: string; mode: string; time: string; dup?: boolean }>>([]);
+  const [feedback, setFeedback] = useState('Scanner ready. Continues working safely offline.');
 
   const handleDecodedQr = (rawQr: string) => {
     const parsed = parseEv8ntQrCode(rawQr);
     if (!parsed.valid) {
-      setFeedback(`Rejected Invalid QR: ${parsed.error}`);
+      setFeedback(`Invalid QR code: ${parsed.error}`);
       return;
     }
+    const entity = parsed.entityId ?? rawQr;
     const res = props.shell.enqueueOfflineScan({
       clientTxId: `mob-tx-${Date.now()}`,
       eventId: props.eventId,
-      qrRawToken: parsed.entityId ?? rawQr,
-      gateLabel: 'Gate 1-A',
+      qrRawToken: entity,
+      gateLabel,
       scanMode,
       scannedAtIso: new Date().toISOString(),
     });
     setPendingCount(props.shell.getPendingOfflineCount());
+    setHistory((prev) => [
+      {
+        token: entity,
+        mode: scanMode,
+        time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        dup: res.localDuplicate,
+      },
+      ...prev.slice(0, 7),
+    ]);
     if (res.localDuplicate) {
-      setFeedback(`Local Duplicate Blocked (SCAN-04): ${parsed.entityId}`);
+      setFeedback(`Duplicate blocked: ${entity} was already scanned in this mode.`);
     } else {
-      setFeedback(`Captured ${scanMode.toUpperCase()} (${parsed.scope}) · Queued offline for idempotent sync.`);
+      setFeedback(
+        scanMode === 'gift'
+          ? `Gift "${giftName}" logged for ${entity} (always free).`
+          : `Captured ${scanMode.toUpperCase()} for ${entity}. Ready to sync.`,
+      );
     }
   };
 
   const handleSyncNow = async () => {
-    setFeedback('Syncing offline queue to PostgreSQL 16...');
+    setFeedback('Syncing offline scans...');
     const api = new Ev8ntMobileApiClient();
     try {
       const result = await props.shell.flushOfflineScansToServer(
@@ -61,17 +79,39 @@ export function LiveQrScannerScreen(props: {
       );
       setPendingCount(props.shell.getPendingOfflineCount());
       setFeedback(`Synced ${result.synced} scans (${result.duplicatesIgnored} duplicates ignored).`);
-    } catch (e) {
-      setFeedback(`Offline Sync Deferred (Queue Preserved Safely): ${String(e)}`);
+    } catch {
+      setFeedback('Offline — scans stay safely queued on this device until connection returns.');
+    }
+  };
+
+  const handleGiftRedeem = async () => {
+    const parsed = parseEv8ntQrCode(qrInput);
+    const regId = parsed.entityId ?? qrInput;
+    try {
+      await new Ev8ntMobileApiClient().redeemGift(props.eventId, {
+        clientTxId: `gift-${Date.now()}`,
+        eventRegistrationId: regId,
+        stationId: gateLabel,
+        giftItemName: giftName,
+        scannerUserId: props.scannerUserId,
+        stationStockAvailable: 50,
+      });
+      setFeedback(`Gift redeemed for ${regId} at ${gateLabel}.`);
+    } catch {
+      handleDecodedQr(qrInput);
     }
   };
 
   return (
     <ScrollView contentContainerStyle={styles.opaqueContainer}>
       <View style={styles.topRow}>
-        <Text style={styles.title}>Live QR Scanner (Opaque Override: {String(props.theme.isCriticalSurfaceOverride)})</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Live QR Scanner</Text>
+          <Text style={styles.subtitle}>High-contrast mode · Works offline</Text>
+        </View>
         <View style={styles.pill}>
-          <Text style={styles.pillText}>Offline · {pendingCount}</Text>
+          <WifiOff size={12} color="#FFFFFF" />
+          <Text style={styles.pillText}>Queue: {pendingCount}</Text>
         </View>
       </View>
 
@@ -83,7 +123,7 @@ export function LiveQrScannerScreen(props: {
             style={[styles.modeBtn, scanMode === m && styles.modeBtnActive]}
           >
             <Text style={[styles.modeTxt, scanMode === m && styles.modeTxtActive]}>
-              {m === 'entry' ? 'Entry (BILL-01)' : m === 'gift' ? 'Gift (₹0)' : 'Activity'}
+              {m === 'entry' ? 'Main Entry' : m === 'gift' ? 'Gift Desk' : 'Activity'}
             </Text>
           </Pressable>
         ))}
@@ -104,64 +144,160 @@ export function LiveQrScannerScreen(props: {
             }}
           />
         ) : (
-          <>
-            <Text style={styles.viewfinderText}>expo-camera Native Viewfinder (Android / iOS)</Text>
-            <Text style={styles.viewfinderSub}>SCAN-05 Continuity: Never stops on low wallet balance</Text>
+          <View style={{ alignItems: 'center', gap: 10 }}>
+            <View style={styles.reticle}>
+              <Camera size={32} color="#FFFFFF" strokeWidth={1.6} />
+            </View>
+            <Text style={styles.viewfinderText}>Point camera at Guest or Activity QR</Text>
             <Pressable
-              style={[styles.primaryBtn, { marginTop: 10, paddingHorizontal: 16, paddingVertical: 8 }]}
+              style={styles.camBtn}
               onPress={async () => {
                 if (!permission?.granted) {
                   const res = await requestPermission();
                   if (res.granted) setCameraActive(true);
-                  else setFeedback('Camera permission denied — use manual QR fallback below.');
+                  else setFeedback('Camera permission denied — enter QR manually below.');
                 } else {
                   setCameraActive(true);
                 }
               }}
             >
-              <Text style={styles.btnText}>Open Live Hardware QR Camera</Text>
+              <Text style={styles.btnText}>Activate Camera</Text>
             </Pressable>
-          </>
+          </View>
         )}
       </View>
 
-      <TextInput
-        value={qrInput}
-        onChangeText={setQrInput}
-        style={styles.input}
-        placeholder="Scanned QR payload (E_GST:... / E_ACT:...)"
-      />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.label}>Gate / Station</Text>
+          <TextInput value={gateLabel} onChangeText={setGateLabel} style={styles.input} />
+        </View>
+        {scanMode === 'gift' && (
+          <View style={{ flex: 1.2 }}>
+            <Text style={styles.label}>Gift Item</Text>
+            <TextInput value={giftName} onChangeText={setGiftName} style={styles.input} />
+          </View>
+        )}
+      </View>
 
-      <Pressable style={styles.primaryBtn} onPress={() => handleDecodedQr(qrInput)}>
-        <Text style={styles.btnText}>Capture QR Scan Into Durable Offline Queue</Text>
+      <View>
+        <Text style={styles.label}>Manual QR Fallback</Text>
+        <TextInput
+          value={qrInput}
+          onChangeText={setQrInput}
+          style={styles.input}
+          placeholder="E_GST:reg-demo-001"
+          placeholderTextColor="#7A6F75"
+        />
+      </View>
+
+      <Pressable
+        style={styles.primaryBtn}
+        onPress={() => (scanMode === 'gift' ? handleGiftRedeem() : handleDecodedQr(qrInput))}
+      >
+        {scanMode === 'gift' ? <Gift size={17} color="#FFFFFF" /> : <CheckCircle2 size={17} color="#FFFFFF" />}
+        <Text style={styles.btnText}>
+          {scanMode === 'gift' ? 'Redeem Gift & Log' : 'Record Scan'}
+        </Text>
       </Pressable>
 
       <Pressable style={styles.syncBtn} onPress={handleSyncNow}>
-        <Text style={styles.btnText}>Sync Pending Scans to Live PostgreSQL ({pendingCount})</Text>
+        <CloudUpload size={17} color="#FFFFFF" />
+        <Text style={styles.btnText}>Sync Pending Scans ({pendingCount})</Text>
       </Pressable>
 
-      <Text style={styles.feedback}>{feedback}</Text>
+      <View style={styles.feedbackBox}>
+        <ShieldCheck size={16} color="#302129" />
+        <Text style={styles.feedback}>{feedback}</Text>
+      </View>
+
+      {history.length > 0 && (
+        <View style={styles.historyCard}>
+          <Text style={styles.historyTitle}>Recent Scans</Text>
+          {history.map((h, i) => (
+            <View key={i} style={styles.historyRow}>
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: h.dup ? '#996100' : '#1E1519' }}>
+                {h.dup ? 'DUP · ' : ''}{h.token} ({h.mode})
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#685E64' }}>{h.time}</Text>
+            </View>
+          ))}
+        </View>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  opaqueContainer: { backgroundColor: '#FFFFFF', padding: 20, gap: 14, flexGrow: 1 },
+  opaqueContainer: { backgroundColor: '#FFFFFF', padding: 20, gap: 13, flexGrow: 1, paddingBottom: 32 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { color: '#111111', fontSize: 16, fontWeight: '700', flex: 1 },
-  pill: { backgroundColor: '#237A57', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  title: { color: '#141117', fontSize: 21, fontWeight: '700' },
+  subtitle: { color: '#685E64', fontSize: 12.5 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#237A57',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
   pillText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   modeRow: { flexDirection: 'row', gap: 8 },
-  modeBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#302129', alignItems: 'center' },
+  modeBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1.5, borderColor: '#302129', alignItems: 'center' },
   modeBtnActive: { backgroundColor: '#302129' },
-  modeTxt: { color: '#302129', fontWeight: '700', fontSize: 12 },
+  modeTxt: { color: '#302129', fontWeight: '700', fontSize: 12.5 },
   modeTxtActive: { color: '#FFFFFF' },
-  viewfinder: { height: 150, backgroundColor: '#1E1519', borderRadius: 14, justifyContent: 'center', alignItems: 'center', padding: 16 },
-  viewfinderText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
-  viewfinderSub: { color: '#E7A8C1', fontSize: 11.5, marginTop: 6 },
-  input: { borderWidth: 1, borderColor: '#CCCCCC', borderRadius: 10, padding: 12, color: '#111111' },
-  primaryBtn: { backgroundColor: '#833E60', paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
-  syncBtn: { backgroundColor: '#237A57', paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
-  btnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13.5 },
-  feedback: { color: '#833E60', fontWeight: '600', fontSize: 13 },
+  viewfinder: {
+    height: 196,
+    backgroundColor: '#171115',
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  reticle: {
+    width: 68,
+    height: 68,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#E7A8C1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewfinderText: { color: '#FFFFFF', fontWeight: '600', fontSize: 13.5 },
+  camBtn: { backgroundColor: '#833E60', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 },
+  label: { fontSize: 12, fontWeight: '700', color: '#30272D', marginBottom: 4 },
+  input: { borderWidth: 1, borderColor: '#CFC7CB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#111111', fontSize: 13.5 },
+  primaryBtn: {
+    backgroundColor: '#833E60',
+    paddingVertical: 14,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  syncBtn: {
+    backgroundColor: '#237A57',
+    paddingVertical: 14,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  btnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  feedbackBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F4EFF1',
+    borderRadius: 10,
+    padding: 12,
+  },
+  feedback: { color: '#302129', fontWeight: '600', fontSize: 12.5, flex: 1 },
+  historyCard: { borderWidth: 1, borderColor: '#E8E2E5', borderRadius: 12, padding: 12, gap: 8 },
+  historyTitle: { fontSize: 13.5, fontWeight: '700', color: '#1E1519' },
+  historyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

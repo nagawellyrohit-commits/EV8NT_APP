@@ -1,16 +1,37 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Mail, MessageCircle, Send } from 'lucide-react-native';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
 import { Ev8ntMobileApiClient } from '../services/api-client';
+import {
+  ActionButton,
+  FeedbackBanner,
+  FormField,
+  ScreenHeader,
+  SegmentedTabs,
+  StatusBadge,
+  SurfaceCard,
+} from '../components/Ev8ntUi';
 
-export function CampaignsAndChatScreen(props: { theme: ResolvedTheme; workspaceId?: string; eventId?: string; senderUserId?: string }) {
-  const { colors: c } = props.theme;
+export function CampaignsAndChatScreen(props: {
+  theme: ResolvedTheme;
+  workspaceId?: string;
+  eventId?: string;
+  senderUserId?: string;
+  onBack?: () => void;
+}) {
+  const { colors: c, mode } = props.theme;
   const api = new Ev8ntMobileApiClient();
+  const [tab, setTab] = useState<'chat' | 'campaigns' | 'channels'>('chat');
   const [templateApproved, setTemplateApproved] = useState(true);
   const [chatText, setChatText] = useState('');
   const [messages, setMessages] = useState<string[]>(['Stage rigging approved, doors open 08:30.']);
+  const [templates, setTemplates] = useState<Array<{ id: string; name: string; channelType: string; metaApprovalStatus: string }>>([]);
   const [campaignsCount, setCampaignsCount] = useState<number>(0);
-  const [campaignNotice, setCampaignNotice] = useState('');
+  const [tplName, setTplName] = useState('');
+  const [tplBody, setTplBody] = useState('');
+  const [notice, setNotice] = useState('');
+  const [tone, setTone] = useState<'info' | 'success' | 'warning' | 'error'>('info');
 
   useEffect(() => {
     if (props.eventId) {
@@ -25,76 +46,185 @@ export function CampaignsAndChatScreen(props: { theme: ResolvedTheme; workspaceI
     if (props.workspaceId) {
       api
         .listWorkspaceCampaigns(props.workspaceId)
-        .then((d) => setCampaignsCount(d.campaigns.length))
+        .then((d) => {
+          setTemplates(d.templates ?? []);
+          setCampaignsCount(d.campaigns?.length ?? 0);
+        })
         .catch(() => {});
     }
   }, [props.eventId, props.workspaceId]);
 
   const sendChat = async () => {
-    if (!chatText.trim()) return;
     const text = chatText.trim();
+    if (!text) return;
     setMessages((prev) => [...prev, text]);
     setChatText('');
     if (props.eventId && props.senderUserId) {
-      try {
-        await api.postChatMessage({
+      api
+        .postChatMessage({
           contextType: 'event',
           contextId: props.eventId,
           senderUserId: props.senderUserId,
           workspaceId: props.workspaceId,
           bodyText: text,
-        });
-      } catch {
-        // Retain optimistic message with offline notice
-      }
+        })
+        .catch(() => {});
     }
   };
 
-  const dispatchWa = () => {
-    setCampaignNotice(
-      templateApproved
-        ? `Ready for Meta WABA dispatch (${campaignsCount} prior campaigns synced from PostgreSQL · direct third-party billing).`
-        : 'HTTP 403 Blocked (MSG-04): Meta-approved WhatsApp template required for bulk campaigns.',
-    );
+  const saveTemplate = async () => {
+    if (!tplName.trim() || !tplBody.trim() || !props.workspaceId) return;
+    try {
+      await api.createTemplate({
+        workspaceId: props.workspaceId,
+        channelType: 'whatsapp',
+        name: tplName.trim(),
+        bodyContent: tplBody.trim(),
+        metaApprovalStatus: 'pending',
+      });
+      setTplName('');
+      setTplBody('');
+      setTone('success');
+      setNotice('Template submitted for approval.');
+      const d = await api.listWorkspaceCampaigns(props.workspaceId);
+      setTemplates(d.templates ?? []);
+    } catch (e) {
+      setTone('error');
+      setNotice(`Could not save template: ${String(e)}`);
+    }
+  };
+
+  const dispatchCampaign = () => {
+    if (!templateApproved) {
+      setTone('warning');
+      setNotice('WhatsApp bulk campaigns require an approved Meta template before sending.');
+      return;
+    }
+    setTone('success');
+    setNotice(`Campaign queued for WhatsApp Business delivery (${campaignsCount} prior campaigns on record). Direct third-party billing applies.`);
   };
 
   return (
-    <ScrollView contentContainerStyle={[styles.pad, { backgroundColor: c.canvas }]}>
-      <Text style={[styles.h1, { color: c.text }]}>Contextual Chat & Business Campaigns</Text>
-      <View style={[styles.card, { borderColor: c.divider }]}>
-        <Text style={[styles.h2, { color: c.text }]}>Event Contextual Chat (Quarantine-Safe)</Text>
-        {messages.map((m, idx) => (
-          <Text key={idx} style={{ color: c.text, fontSize: 13 }}>• {m}</Text>
-        ))}
-        <TextInput value={chatText} onChangeText={setChatText} placeholder="Write contextual message..." placeholderTextColor={c.muted} style={[styles.input, { borderColor: c.divider, color: c.text }]} />
-        <Pressable style={[styles.cta, { backgroundColor: c.accent }]} onPress={sendChat}>
-          <Text style={styles.ctaText}>Send Message</Text>
-        </Pressable>
-      </View>
+    <View style={{ flex: 1, backgroundColor: c.canvas }}>
+      <ScreenHeader
+        theme={props.theme}
+        title="Communication & Campaigns"
+        subtitle="Team chat, WhatsApp Business, emailers, and connected channels."
+        onBack={props.onBack}
+        backLabel="Back"
+      />
+      <ScrollView contentContainerStyle={styles.pad}>
+        <SegmentedTabs
+          theme={props.theme}
+          tabs={[
+            { id: 'chat', label: 'Event Chat' },
+            { id: 'campaigns', label: 'Campaigns' },
+            { id: 'channels', label: 'Channels' },
+          ]}
+          activeId={tab}
+          onChange={setTab}
+        />
 
-      <View style={[styles.card, { borderColor: c.divider }]}>
-        <Text style={[styles.h2, { color: c.text }]}>WhatsApp & Email Campaign Gate (MSG-04)</Text>
-        <Pressable onPress={() => setTemplateApproved((v) => !v)} style={[styles.toggle, { borderColor: c.divider }]}>
-          <Text style={{ color: c.text, fontSize: 12.5, fontWeight: '600' }}>
-            Meta Template Status: {templateApproved ? 'APPROVED (ev8nt_invite_v1)' : 'PENDING (Will Block 403)'}
-          </Text>
-        </Pressable>
-        <Pressable style={[styles.cta, { backgroundColor: '#237A57' }]} onPress={dispatchWa}>
-          <Text style={styles.ctaText}>Dispatch Dynamic Guest Campaign</Text>
-        </Pressable>
-        {Boolean(campaignNotice) && <Text style={{ color: c.accent, fontSize: 12.5, fontWeight: '600' }}>{campaignNotice}</Text>}
-      </View>
-    </ScrollView>
+        <FeedbackBanner theme={props.theme} message={notice} tone={tone} />
+
+        {tab === 'chat' && (
+          <SurfaceCard theme={props.theme}>
+            <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.text }}>Event Operations Thread</Text>
+            {messages.map((m, idx) => (
+              <View
+                key={idx}
+                style={[
+                  styles.bubble,
+                  { backgroundColor: idx % 2 === 0 ? (mode === 'dark' ? '#332831' : '#F4EFF1') : c.accent, alignSelf: idx % 2 === 0 ? 'flex-start' : 'flex-end' },
+                ]}
+              >
+                <Text style={{ fontSize: 13, color: idx % 2 === 0 ? c.text : '#FFFFFF' }}>{m}</Text>
+              </View>
+            ))}
+            <View style={[styles.composer, { borderColor: c.divider }]}>
+              <TextInput
+                value={chatText}
+                onChangeText={setChatText}
+                placeholder="Write a message..."
+                placeholderTextColor={c.muted}
+                style={{ flex: 1, fontSize: 13.5, color: c.text, paddingVertical: 6 }}
+                onSubmitEditing={sendChat}
+              />
+              <Pressable onPress={sendChat} style={[styles.sendBtn, { backgroundColor: c.accent }]}>
+                <Send size={15} color="#FFFFFF" />
+              </Pressable>
+            </View>
+          </SurfaceCard>
+        )}
+
+        {tab === 'campaigns' && (
+          <>
+            <SurfaceCard theme={props.theme}>
+              <View style={styles.rowBetween}>
+                <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.text }}>WhatsApp &amp; Email Dispatch</Text>
+                <StatusBadge theme={props.theme} label={templateApproved ? 'Approved' : 'Pending'} tone={templateApproved ? 'success' : 'warning'} />
+              </View>
+              <Pressable onPress={() => setTemplateApproved((v) => !v)} style={[styles.toggle, { borderColor: c.divider }]}>
+                <Text style={{ color: c.text, fontSize: 12.5, fontWeight: '600' }}>
+                  Template Status: {templateApproved ? 'Meta Approved (ev8nt_invite_v1)' : 'Pending Approval'}
+                </Text>
+              </Pressable>
+              <ActionButton theme={props.theme} label="Send Guest Campaign" variant="success" onPress={dispatchCampaign} />
+            </SurfaceCard>
+
+            <SurfaceCard theme={props.theme}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>Create Reusable Template</Text>
+              <FormField theme={props.theme} label="Template Name" value={tplName} onChangeText={setTplName} placeholder="e.g. gala_reminder_v1" />
+              <FormField theme={props.theme} label="Message Body" value={tplBody} onChangeText={setTplBody} placeholder="Hello {{guest_name}}, your pass is ready..." multiline />
+              <ActionButton theme={props.theme} label="Save Template" onPress={saveTemplate} />
+            </SurfaceCard>
+
+            {templates.map((t) => (
+              <SurfaceCard key={t.id} theme={props.theme}>
+                <View style={styles.rowBetween}>
+                  <Text style={{ fontWeight: '700', color: c.text }}>{t.name}</Text>
+                  <StatusBadge theme={props.theme} label={t.channelType.toUpperCase()} tone="info" />
+                </View>
+              </SurfaceCard>
+            ))}
+          </>
+        )}
+
+        {tab === 'channels' && (
+          <>
+            <SurfaceCard theme={props.theme}>
+              <View style={styles.rowGap}>
+                <MessageCircle size={20} color="#237A57" />
+                <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.text }}>WhatsApp Business Platform</Text>
+              </View>
+              <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>
+                Connect your own verified Meta Business account for two-way messaging and template campaigns. Messaging fees are billed directly by Meta.
+              </Text>
+              <StatusBadge theme={props.theme} label="Pending Meta Verification" tone="warning" />
+            </SurfaceCard>
+            <SurfaceCard theme={props.theme}>
+              <View style={styles.rowGap}>
+                <Mail size={20} color={c.information} />
+                <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.text }}>Email (Google / Microsoft / SES)</Text>
+              </View>
+              <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>
+                Connect your business email domain for personalised HTML emailers, RSVP invitations, and delivery tracking.
+              </Text>
+              <StatusBadge theme={props.theme} label="Ready for OAuth Setup" tone="info" />
+            </SurfaceCard>
+          </>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: 20, gap: 14 },
-  h1: { fontSize: 20, fontWeight: '700' },
-  h2: { fontSize: 15.5, fontWeight: '700' },
-  card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
-  input: { borderWidth: 1, borderRadius: 10, padding: 11, fontSize: 13.5 },
-  toggle: { borderWidth: 1, borderRadius: 8, padding: 10 },
-  cta: { paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
-  ctaText: { color: '#FFFFFF', fontWeight: '700' },
+  pad: { padding: 20, gap: 14, paddingBottom: 36 },
+  rowGap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  bubble: { maxWidth: '86%', borderRadius: 13, paddingHorizontal: 12, paddingVertical: 9 },
+  composer: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, paddingTop: 8, gap: 8 },
+  sendBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  toggle: { borderWidth: 1, borderRadius: 10, padding: 11 },
 });

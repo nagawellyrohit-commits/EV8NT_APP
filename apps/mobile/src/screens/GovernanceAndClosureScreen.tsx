@@ -1,107 +1,291 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AlertTriangle, Archive, CheckCircle2, ClipboardList, FileCheck, Upload } from 'lucide-react-native';
 import { canMarkLicenceObtained } from '@ev8nt/contracts';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
 import { Ev8ntMobileApiClient } from '../services/api-client';
+import {
+  ActionButton,
+  FeedbackBanner,
+  FormField,
+  MetricTile,
+  ScreenHeader,
+  SegmentedTabs,
+  StatusBadge,
+  SurfaceCard,
+} from '../components/Ev8ntUi';
 
-export function GovernanceAndClosureScreen(props: { theme: ResolvedTheme; eventId?: string }) {
+export function GovernanceAndClosureScreen(props: {
+  theme: ResolvedTheme;
+  eventId?: string;
+  workspaceId?: string;
+  actorUserId?: string;
+  onBack?: () => void;
+}) {
   const { colors: c } = props.theme;
   const api = new Ev8ntMobileApiClient();
+  const [tab, setTab] = useState<'licences' | 'incidents' | 'surveys' | 'closure'>('licences');
   const [hasCopy, setHasCopy] = useState(false);
+  const [licenceType, setLicenceType] = useState('PPL / IPRS Music Licence');
   const [incidentSummary, setIncidentSummary] = useState('');
-  const [counts, setCounts] = useState<{ licences: number; incidents: number; surveys: number } | null>(null);
+  const [incidentLoc, setIncidentLoc] = useState('Main Hall Gate');
+  const [severity, setSeverity] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
+  const [surveyTitle, setSurveyTitle] = useState('');
+  const [anonSurvey, setAnonSurvey] = useState(true);
   const [msg, setMsg] = useState('');
+  const [tone, setTone] = useState<'info' | 'success' | 'warning' | 'error'>('info');
+
+  const [gov, setGov] = useState<{
+    licences: Array<{ id: string; licenceType: string; status: string }>;
+    incidents: Array<{ id: string; summary: string; severity?: string; status: string }>;
+    surveys: Array<{ id: string; title: string; isAnonymous: boolean }>;
+    closure: { archiveVersion: number } | null;
+  }>({ licences: [], incidents: [], surveys: [], closure: null });
+
+  const reload = async () => {
+    if (!props.eventId) return;
+    try {
+      const g = await api.getEventGovernance(props.eventId);
+      setGov(g);
+    } catch {
+      // Graceful offline
+    }
+  };
 
   useEffect(() => {
-    if (!props.eventId) return;
-    api
-      .getEventGovernance(props.eventId)
-      .then((g) => setCounts({ licences: g.licences.length, incidents: g.incidents.length, surveys: g.surveys.length }))
-      .catch(() => {});
+    reload().catch(() => {});
   }, [props.eventId]);
 
   const tryMarkObtained = async () => {
-    const allowed = canMarkLicenceObtained(hasCopy ? 'media-ppl-copy-01' : null);
-    if (!allowed) {
-      setMsg('LIC-01 Blocked: Uploading the obtained licence copy is mandatory before marking Obtained.');
+    if (!canMarkLicenceObtained(hasCopy ? 'media-ppl-copy-01' : null)) {
+      setTone('warning');
+      setMsg('Please attach the obtained licence copy before marking this licence as Obtained.');
       return;
     }
-    if (props.eventId) {
-      try {
-        await api.upsertEventLicence(props.eventId, {
-          licenceType: 'PPL / IPRS Music Licence',
-          status: 'obtained',
-          obtainedCopyMediaId: 'media-ppl-copy-01',
-        });
-        setMsg('LIC-01 Passed: Saved Obtained licence copy to PostgreSQL.');
-        return;
-      } catch (e) {
-        setMsg(`Server check: ${String(e)}`);
-        return;
-      }
+    if (!props.eventId) return;
+    try {
+      await api.upsertEventLicence(props.eventId, {
+        licenceType: licenceType.trim() || 'PPL / IPRS Music Licence',
+        status: 'obtained',
+        obtainedCopyMediaId: 'media-ppl-copy-01',
+      });
+      setTone('success');
+      setMsg('Licence updated to Obtained with verified copy attached.');
+      await reload();
+    } catch (e) {
+      setTone('error');
+      setMsg(`Could not update licence: ${String(e)}`);
     }
-    setMsg('LIC-01 Passed: Obtained licence copy attached.');
   };
 
   const logIncident = async () => {
-    if (!incidentSummary.trim()) return;
-    if (!props.eventId) {
-      setMsg('Local preview: Incident logged.');
-      return;
-    }
+    if (!incidentSummary.trim() || !props.eventId) return;
     try {
       await api.createIncident(props.eventId, {
-        severity: 'medium',
-        locationDetails: 'Main Hall Gate',
+        severity,
+        locationDetails: incidentLoc.trim() || 'Venue',
         summary: incidentSummary.trim(),
       });
       setIncidentSummary('');
-      setMsg('Incident saved to PostgreSQL & synced to U06 Personal Report.');
+      setTone('success');
+      setMsg('Incident logged and added to event safety tracking.');
+      await reload();
     } catch (e) {
+      setTone('error');
       setMsg(`Could not log incident: ${String(e)}`);
     }
   };
 
-  return (
-    <ScrollView contentContainerStyle={[styles.pad, { backgroundColor: c.canvas }]}>
-      <Text style={[styles.h1, { color: c.text }]}>Licences, Incidents, Surveys & Closure</Text>
-      {counts && (
-        <Text style={[styles.muted, { color: c.muted }]}>
-          Live PG16: {counts.licences} Licences · {counts.incidents} Incidents · {counts.surveys} Surveys
-        </Text>
-      )}
-      <View style={[styles.card, { borderColor: c.divider }]}>
-        <Text style={[styles.h2, { color: c.text }]}>PPL / IPRS Music Licence (LIC-01 / E52)</Text>
-        <Pressable onPress={() => setHasCopy((v) => !v)} style={[styles.toggle, { borderColor: c.divider }]}>
-          <Text style={{ color: c.text, fontWeight: '600', fontSize: 12.5 }}>
-            Obtained Copy Uploaded: {hasCopy ? 'YES (media-ppl-copy-01)' : 'NO'}
-          </Text>
-        </Pressable>
-        <Pressable style={[styles.cta, { backgroundColor: c.accent }]} onPress={tryMarkObtained}>
-          <Text style={styles.ctaText}>Mark Licence Obtained</Text>
-        </Pressable>
-      </View>
+  const resolveInc = async (id: string) => {
+    if (!props.actorUserId) return;
+    try {
+      await api.resolveIncident(id, props.actorUserId);
+      setTone('success');
+      setMsg('Incident marked resolved.');
+      await reload();
+    } catch {
+      setTone('warning');
+      setMsg('Sign in to resolve incidents.');
+    }
+  };
 
-      <View style={[styles.card, { borderColor: c.divider }]}>
-        <Text style={[styles.h2, { color: c.text }]}>Log Live Incident (U06 Feed)</Text>
-        <TextInput value={incidentSummary} onChangeText={setIncidentSummary} placeholder="Describe safety/ops incident..." placeholderTextColor={c.muted} style={[styles.input, { borderColor: c.divider, color: c.text }]} />
-        <Pressable style={[styles.cta, { backgroundColor: '#996100' }]} onPress={logIncident}>
-          <Text style={styles.ctaText}>Log Incident</Text>
-        </Pressable>
-      </View>
-      {Boolean(msg) && <Text style={{ color: c.accent, fontSize: 12.5, fontWeight: '600' }}>{msg}</Text>}
-    </ScrollView>
+  const createSurvey = async () => {
+    if (!surveyTitle.trim() || !props.eventId || !props.workspaceId) return;
+    try {
+      await api.createSurvey(props.eventId, {
+        workspaceId: props.workspaceId,
+        title: surveyTitle.trim(),
+        isAnonymous: anonSurvey,
+        status: 'published',
+      });
+      setSurveyTitle('');
+      setTone('success');
+      setMsg('Survey published.');
+      await reload();
+    } catch (e) {
+      setTone('error');
+      setMsg(`Could not publish survey: ${String(e)}`);
+    }
+  };
+
+  const archiveEvent = async () => {
+    if (!props.eventId || !props.actorUserId) {
+      setTone('warning');
+      setMsg('Sign in as the event owner to finalize closure.');
+      return;
+    }
+    try {
+      await api.closeEvent(props.eventId, props.actorUserId, []);
+      setTone('success');
+      setMsg('Event archived safely.');
+      await reload();
+    } catch (e) {
+      setTone('error');
+      setMsg(`Closure error: ${String(e)}`);
+    }
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.canvas }}>
+      <ScreenHeader
+        theme={props.theme}
+        title="Governance & Closure"
+        subtitle="Licences, safety incidents, feedback surveys, and event archive."
+        onBack={props.onBack}
+        backLabel="Back"
+      />
+      <ScrollView contentContainerStyle={styles.pad}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <MetricTile theme={props.theme} label="Licences" value={gov.licences.length} icon={<FileCheck size={15} color={c.accent} />} />
+          <MetricTile theme={props.theme} label="Incidents" value={gov.incidents.length} icon={<AlertTriangle size={15} color={c.warning} />} />
+          <MetricTile theme={props.theme} label="Surveys" value={gov.surveys.length} icon={<ClipboardList size={15} color={c.information} />} />
+        </View>
+
+        <SegmentedTabs
+          theme={props.theme}
+          tabs={[
+            { id: 'licences', label: 'Licences' },
+            { id: 'incidents', label: 'Incidents' },
+            { id: 'surveys', label: 'Surveys' },
+            { id: 'closure', label: 'Closure' },
+          ]}
+          activeId={tab}
+          onChange={setTab}
+        />
+
+        <FeedbackBanner theme={props.theme} message={msg} tone={tone} />
+
+        {tab === 'licences' && (
+          <>
+            <SurfaceCard theme={props.theme}>
+              <FormField theme={props.theme} label="Licence Type" value={licenceType} onChangeText={setLicenceType} />
+              <Pressable
+                onPress={() => setHasCopy((v) => !v)}
+                style={[styles.toggleBox, { borderColor: hasCopy ? c.success : c.divider }]}
+              >
+                <Upload size={16} color={hasCopy ? c.success : c.muted} />
+                <Text style={{ color: hasCopy ? c.success : c.text, fontWeight: '600', fontSize: 13 }}>
+                  {hasCopy ? 'Obtained copy attached (ready)' : 'Tap to attach obtained licence copy'}
+                </Text>
+              </Pressable>
+              <ActionButton theme={props.theme} label="Mark Licence Obtained" onPress={tryMarkObtained} />
+            </SurfaceCard>
+            {gov.licences.map((lic) => (
+              <SurfaceCard key={lic.id} theme={props.theme}>
+                <View style={styles.rowBetween}>
+                  <Text style={{ fontWeight: '700', color: c.text }}>{lic.licenceType}</Text>
+                  <StatusBadge theme={props.theme} label={lic.status} tone={lic.status === 'obtained' ? 'success' : 'warning'} />
+                </View>
+              </SurfaceCard>
+            ))}
+          </>
+        )}
+
+        {tab === 'incidents' && (
+          <>
+            <SurfaceCard theme={props.theme}>
+              <FormField theme={props.theme} label="Location" value={incidentLoc} onChangeText={setIncidentLoc} />
+              <FormField theme={props.theme} label="Incident Details" value={incidentSummary} onChangeText={setIncidentSummary} placeholder="Describe what happened..." multiline />
+              <SegmentedTabs
+                theme={props.theme}
+                tabs={[
+                  { id: 'low', label: 'Low' },
+                  { id: 'medium', label: 'Medium' },
+                  { id: 'high', label: 'High' },
+                  { id: 'critical', label: 'Critical' },
+                ]}
+                activeId={severity}
+                onChange={setSeverity}
+              />
+              <ActionButton theme={props.theme} label="Log Safety Incident" variant="danger" onPress={logIncident} />
+            </SurfaceCard>
+            {gov.incidents.map((inc) => (
+              <SurfaceCard key={inc.id} theme={props.theme}>
+                <View style={styles.rowBetween}>
+                  <Text style={{ fontWeight: '700', color: c.text, flex: 1 }}>{inc.summary}</Text>
+                  <StatusBadge theme={props.theme} label={inc.status} tone={inc.status === 'resolved' ? 'success' : 'warning'} />
+                </View>
+                {inc.status !== 'resolved' && (
+                  <ActionButton theme={props.theme} label="Mark Resolved" variant="success" compact onPress={() => resolveInc(inc.id)} />
+                )}
+              </SurfaceCard>
+            ))}
+          </>
+        )}
+
+        {tab === 'surveys' && (
+          <>
+            <SurfaceCard theme={props.theme}>
+              <FormField theme={props.theme} label="Survey Title" value={surveyTitle} onChangeText={setSurveyTitle} placeholder="e.g. Post-Event Experience Feedback" />
+              <Pressable onPress={() => setAnonSurvey((v) => !v)} style={[styles.toggleBox, { borderColor: c.divider }]}>
+                <CheckCircle2 size={16} color={anonSurvey ? c.success : c.muted} />
+                <Text style={{ fontSize: 13, fontWeight: '600', color: c.text }}>
+                  Anonymous Responses: {anonSurvey ? 'Enabled' : 'Disabled'}
+                </Text>
+              </Pressable>
+              <ActionButton theme={props.theme} label="Publish Survey" onPress={createSurvey} />
+            </SurfaceCard>
+            {gov.surveys.map((sv) => (
+              <SurfaceCard key={sv.id} theme={props.theme}>
+                <View style={styles.rowBetween}>
+                  <Text style={{ fontWeight: '700', color: c.text }}>{sv.title}</Text>
+                  <StatusBadge theme={props.theme} label={sv.isAnonymous ? 'Anonymous' : 'Named'} tone="info" />
+                </View>
+              </SurfaceCard>
+            ))}
+          </>
+        )}
+
+        {tab === 'closure' && (
+          <SurfaceCard theme={props.theme}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Archive size={20} color={c.accent} />
+              <Text style={{ fontSize: 16, fontWeight: '700', color: c.text }}>Finalize &amp; Archive Event</Text>
+            </View>
+            <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>
+              Archiving preserves a permanent read-only snapshot of attendance, tasks, licences, incidents, and surveys.
+            </Text>
+            {gov.closure ? (
+              <StatusBadge theme={props.theme} label={`Archived (v${gov.closure.archiveVersion})`} tone="success" />
+            ) : (
+              <ActionButton theme={props.theme} label="Close & Archive Event" onPress={archiveEvent} />
+            )}
+          </SurfaceCard>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: 20, gap: 14 },
-  h1: { fontSize: 20, fontWeight: '700' },
-  h2: { fontSize: 15.5, fontWeight: '700' },
-  muted: { fontSize: 12.5 },
-  card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
-  input: { borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 13 },
-  toggle: { borderWidth: 1, borderRadius: 8, padding: 10 },
-  cta: { paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
-  ctaText: { color: '#FFFFFF', fontWeight: '700' },
+  pad: { padding: 20, gap: 14, paddingBottom: 36 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  toggleBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+  },
 });

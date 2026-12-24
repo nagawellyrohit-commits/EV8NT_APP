@@ -22,7 +22,8 @@
           "photosPermission": "Allow EV8NT to attach timestamped task evidence and portfolio media."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "./plugins/withDevCleartext"
     ],
     "ios": {
       "supportsTablet": true,

@@ -40,6 +40,7 @@ import {
   setMobileApiBase,
 } from './services/api-client';
 import { MobileShellController, type ActiveDomain } from './shell';
+import { AskEv8ntSheet } from './components/AskEv8ntSheet';
 import { MarketplaceHomeScreen } from './screens/MarketplaceHomeScreen';
 import { ApprovedResultsScreen } from './screens/ApprovedResultsScreen';
 import { ApprovedCompareScreen } from './screens/ApprovedCompareScreen';
@@ -54,38 +55,49 @@ import { WorkspaceDirectoryHierarchyScreen } from './screens/WorkspaceDirectoryH
 import { GuestCompanionScreen } from './screens/GuestCompanionScreen';
 import { GovernanceAndClosureScreen } from './screens/GovernanceAndClosureScreen';
 import { CampaignsAndChatScreen } from './screens/CampaignsAndChatScreen';
+import { ProviderAdminScreen } from './screens/ProviderAdminScreen';
 
 const EV8NT_LOGO = require('../assets/images/ev8nt_logo_white.png');
 
+type WsTab =
+  | 'overview'
+  | 'events'
+  | 'scan'
+  | 'tasks'
+  | 'venue'
+  | 'ops'
+  | 'directory'
+  | 'governance'
+  | 'campaigns'
+  | 'companion'
+  | 'microsite'
+  | 'theme'
+  | 'admin';
+
 /**
  * EV8NT Native Expo React Native Application Root (Android & iOS)
- * Faithfully matches the approved EV8NT visual design system & Marketplace-first navigation.
+ * Complete 6-Domain, Marketplace-First Mobile Application.
  */
 export default function App() {
   const shell = useMemo(() => new MobileShellController(), []);
   const [domain, setDomain] = useState<ActiveDomain>('marketplace');
   const [mktTab, setMktTab] = useState<'home' | 'explore' | 'saved' | 'enquiries' | 'chat'>('home');
-  const [wsTab, setWsTab] = useState<
-    | 'overview'
-    | 'events'
-    | 'scan'
-    | 'tasks'
-    | 'venue'
-    | 'ops'
-    | 'directory'
-    | 'governance'
-    | 'campaigns'
-    | 'companion'
-    | 'microsite'
-    | 'theme'
-  >('overview');
+  const [wsTab, setWsTab] = useState<WsTab>('overview');
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [palette, setPalette] = useState<PaletteName>('control');
   const [mode, setMode] = useState<ThemeMode>('light');
   const [treatment, setTreatment] = useState<SurfaceTreatment>('control-deck');
   const [apiTarget, setApiTarget] = useState<string>(getMobileApiBase());
   const [compareOpen, setCompareOpen] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[] | undefined>(undefined);
+  const [resultsCategory, setResultsCategory] = useState<string | undefined>(undefined);
+  const [resultsCity, setResultsCity] = useState<string | undefined>(undefined);
+  const [activeBusiness, setActiveBusiness] = useState<{ slug: string; name: string }>({
+    slug: 'grand-meridian-ballroom',
+    name: 'Grand Meridian Ballroom',
+  });
   const [userSession, setUserSession] = useState<{ userId: string; fullName: string; personalQr: string } | null>(null);
 
   const isScanner = domain === 'workspace' && wsTab === 'scan';
@@ -96,6 +108,13 @@ export default function App() {
     criticalSurface: isScanner ? 'qr-scanner' : undefined,
   });
   const c = theme.colors;
+
+  const openBusinessMicrosite = (slug: string, name: string) => {
+    setActiveBusiness({ slug, name });
+    setCompareOpen(false);
+    setDomain('workspace');
+    setWsTab('microsite');
+  };
 
   const renderMktIcon = (id: string, color: string) => {
     switch (id) {
@@ -138,6 +157,7 @@ export default function App() {
         <Pressable
           onPress={() => {
             setShowAuth(false);
+            setCompareOpen(false);
             setDomain('marketplace');
             setMktTab('home');
           }}
@@ -154,7 +174,7 @@ export default function App() {
         </Pressable>
       </View>
 
-      {/* Clean Account & Appearance Sheet (keeps Theme & Auth out of consumer header) */}
+      {/* Account, Theme & Dev Connectivity Sheet */}
       <Modal
         visible={profileSheetOpen}
         transparent
@@ -282,6 +302,7 @@ export default function App() {
               ['companion', 'Guest Pass'],
               ['microsite', 'Microsite'],
               ['theme', 'Reports & Theme'],
+              ['admin', 'Admin'],
             ] as const
           ).map(([id, label]) => (
             <Pressable
@@ -307,16 +328,19 @@ export default function App() {
         {showAuth ? (
           <AuthBillingScreen
             theme={theme}
+            existingSession={userSession}
+            onBack={() => setShowAuth(false)}
             onAuthenticated={(sess) => {
               setUserSession(sess);
-              setShowAuth(false);
             }}
           />
         ) : domain === 'marketplace' ? (
           compareOpen ? (
             <ApprovedCompareScreen
               theme={theme}
+              initialIds={compareIds}
               onBack={() => setCompareOpen(false)}
+              onOpenAskEv8nt={() => setAskOpen(true)}
               onCreateEnquiry={() => {
                 setCompareOpen(false);
                 setMktTab('enquiries');
@@ -325,21 +349,37 @@ export default function App() {
           ) : mktTab === 'explore' ? (
             <ApprovedResultsScreen
               theme={theme}
+              category={resultsCategory}
+              city={resultsCity}
               onBack={() => setMktTab('home')}
-              onOpenCompare={() => setCompareOpen(true)}
-              onOpenBusiness={() => {
-                setDomain('workspace');
-                setWsTab('microsite');
+              onOpenAskEv8nt={() => setAskOpen(true)}
+              onOpenCompare={(ids) => {
+                setCompareIds(ids);
+                setCompareOpen(true);
               }}
+              onOpenBusiness={openBusinessMicrosite}
             />
           ) : (
             <MarketplaceHomeScreen
               theme={theme}
               activeTab={mktTab}
+              userId={userSession?.userId}
               onSelectTab={(t) => {
                 setCompareOpen(false);
                 setMktTab(t);
               }}
+              onOpenAskEv8nt={() => setAskOpen(true)}
+              onOpenResults={(cat, city) => {
+                setResultsCategory(cat);
+                setResultsCity(city);
+                setCompareOpen(false);
+                setMktTab('explore');
+              }}
+              onOpenCompare={(ids) => {
+                setCompareIds(ids);
+                setCompareOpen(true);
+              }}
+              onOpenBusiness={openBusinessMicrosite}
               onOpenAuthCheckout={() => setShowAuth(true)}
             />
           )
@@ -355,27 +395,37 @@ export default function App() {
             theme={theme}
             eventId="demo-event-001"
             ownerUserId={userSession?.userId ?? 'dev-owner-001'}
+            onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'ops' ? (
           <ExtendedOpsCampaignsScreen
             theme={theme}
             workspaceId="dev-workspace-001"
             eventId="demo-event-001"
+            onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'directory' ? (
           <WorkspaceDirectoryHierarchyScreen
             theme={theme}
             workspaceId="dev-workspace-001"
             actorUserId={userSession?.userId}
+            onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'governance' ? (
-          <GovernanceAndClosureScreen theme={theme} eventId="demo-event-001" />
+          <GovernanceAndClosureScreen
+            theme={theme}
+            eventId="demo-event-001"
+            workspaceId="dev-workspace-001"
+            actorUserId={userSession?.userId}
+            onBack={() => setWsTab('overview')}
+          />
         ) : wsTab === 'campaigns' ? (
           <CampaignsAndChatScreen
             theme={theme}
             workspaceId="dev-workspace-001"
             eventId="demo-event-001"
             senderUserId={userSession?.userId}
+            onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'companion' ? (
           <GuestCompanionScreen
@@ -386,19 +436,33 @@ export default function App() {
             checkedIn={false}
             hostReleasedSeat={false}
             roomDisclosed={false}
+            eventId="demo-event-001"
+            workspaceId="dev-workspace-001"
+            onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'microsite' ? (
           <BusinessMicrositeScreen
             theme={theme}
-            establishmentName="Grand Meridian Ballroom"
-            slug="grand-meridian-ballroom"
+            establishmentName={activeBusiness.name}
+            slug={activeBusiness.slug}
             city="Mumbai"
             minInr={500000}
             basis="Event"
+            userId={userSession?.userId}
+            onBack={() => {
+              setDomain('marketplace');
+              setMktTab('home');
+            }}
             onRaiseEnquiry={() => {
               setDomain('marketplace');
               setMktTab('enquiries');
             }}
+          />
+        ) : wsTab === 'admin' ? (
+          <ProviderAdminScreen
+            theme={theme}
+            actorUserId={userSession?.userId}
+            onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'theme' ? (
           <ReportsAndThemeScreen
@@ -406,6 +470,7 @@ export default function App() {
             palette={palette}
             mode={mode}
             treatment={treatment}
+            onBack={() => setWsTab('overview')}
             onChangeTheme={(next) => {
               if (next.palette) setPalette(next.palette);
               if (next.mode) setMode(next.mode);
@@ -414,9 +479,25 @@ export default function App() {
             }}
           />
         ) : (
-          <WorkspaceOpsScreen theme={theme} section={wsTab} />
+          <WorkspaceOpsScreen
+            theme={theme}
+            section={wsTab}
+            userId={userSession?.userId}
+            onOpenAskEv8nt={() => setAskOpen(true)}
+            onNavigate={(target) => setWsTab(target)}
+          />
         )}
       </View>
+
+      {/* Live Ask EV8NT Sheet */}
+      <AskEv8ntSheet
+        theme={theme}
+        visible={askOpen}
+        onClose={() => setAskOpen(false)}
+        callerUserId={userSession?.userId}
+        workspaceId="dev-workspace-001"
+        eventId="demo-event-001"
+      />
 
       {/* Signature 6-Tab Marketplace / 5-Tab Workspace Bottom Navigation Bar */}
       <View style={[styles.bottomBar, { backgroundColor: c.canvas, borderTopColor: c.divider }]}>
@@ -434,6 +515,7 @@ export default function App() {
                   ]}
                   onPress={() => {
                     setShowAuth(false);
+                    setCompareOpen(false);
                     if (isSwitch) {
                       setDomain('workspace');
                       shell.switchDomain('workspace');
