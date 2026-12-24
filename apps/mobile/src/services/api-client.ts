@@ -155,4 +155,68 @@ export class Ev8ntMobileApiClient {
       metrics: Record<string, unknown>;
     }>(`/v1/reports/${encodeURIComponent(reportId)}/execute${qs ? `?${qs}` : ''}`);
   }
+
+  createNamedActivity(
+    eventId: string,
+    payload: {
+      actualName: string;
+      category: string;
+      startsAt: string;
+      endsAt: string;
+      ownerUserId: string;
+      qrEnabled?: boolean;
+    },
+  ) {
+    return this.requestJson(`/v1/mobility/events/${encodeURIComponent(eventId)}/activities`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  createVendorRequirement(
+    eventId: string,
+    payload: {
+      workspaceId: string;
+      vendorName: string;
+      category: string;
+      title: string;
+      informationalDocState?: 'none' | 'approve' | 'negotiate' | 'disapprove';
+      dueAt: string;
+    },
+  ) {
+    return this.requestJson(`/v1/ops/events/${encodeURIComponent(eventId)}/vendor-requirements`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  createInventoryItem(payload: {
+    workspaceId: string;
+    eventId?: string;
+    name: string;
+    category: string;
+    unit: string;
+    openingQty: number;
+  }) {
+    return this.requestJson('/v1/ops/inventory', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  createHospitalityOrder(
+    eventId: string,
+    payload: {
+      mealSessionName: string;
+      station: string;
+      menuItem?: string;
+      dietaryPreference?: string;
+      orderStatus?: 'allocated' | 'received' | 'preparing' | 'served' | 'cancelled';
+    },
+  ) {
+    return this.requestJson(`/v1/ops/events/${encodeURIComponent(eventId)}/hospitality`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
 }

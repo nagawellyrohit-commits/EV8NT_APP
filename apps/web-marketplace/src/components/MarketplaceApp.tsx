@@ -66,6 +66,36 @@ export function MarketplaceApp() {
   const [askOpen, setAskOpen] = useState(false);
   const [liveServices, setLiveServices] = useState<typeof VERIFIED_SERVICES | null>(null);
   const [dataSourceState, setDataSourceState] = useState<'loading' | 'live' | 'preview'>('loading');
+  const [reqTitle, setReqTitle] = useState('');
+  const [reqMobile, setReqMobile] = useState('+919820055555');
+  const [reqStatus, setReqStatus] = useState<string>('');
+
+  const handleSubmitRequirement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reqTitle.trim()) return;
+    setReqStatus('Submitting open multi-vendor requirement to PostgreSQL 16...');
+    try {
+      const base = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+      const r = await fetch(`${base}/v1/requirements`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          creatorMobileE164: reqMobile,
+          title: reqTitle.trim(),
+          distributionMode: 'open',
+          locationCity: 'Mumbai',
+          indicativeBudgetInr: maxBudget,
+          services: [{ categorySlug: selectedCategory ?? 'venues' }],
+        }),
+      });
+      if (!r.ok) throw new Error(`HTTP_${r.status}`);
+      const created = (await r.json()) as { id: string };
+      setReqTitle('');
+      setReqStatus(`Requirement published (ID: ${created.id.slice(0, 8)}). Visitor masking active (ENQ-04/05).`);
+    } catch (err) {
+      setReqStatus(`Submission error: ${String(err)}`);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -306,6 +336,27 @@ export function MarketplaceApp() {
         ) : activeTab === 'enquiries' ? (
           <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>Your Enquiries (Visitor Count-Only Gate · ENQ-04/05)</h1>
+            <form onSubmit={handleSubmitRequirement} style={{ border: `1px solid ${c.divider}`, borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <strong style={{ fontSize: 15 }}>Post a New Public Requirement (No Mandatory Login)</strong>
+              <input
+                value={reqTitle}
+                onChange={(e) => setReqTitle(e.target.value)}
+                placeholder="e.g. Corporate Annual Gala — 350 Guests Mumbai"
+                style={{ padding: '10px 12px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }}
+              />
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <input
+                  value={reqMobile}
+                  onChange={(e) => setReqMobile(e.target.value)}
+                  placeholder="+91 Mobile"
+                  style={{ flex: 1, minWidth: 180, padding: '10px 12px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }}
+                />
+                <button type="submit" style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '10px 16px', fontWeight: 700, cursor: 'pointer' }}>
+                  Publish Requirement
+                </button>
+              </div>
+              {reqStatus && <span style={{ fontSize: 12.5, color: c.accent, fontWeight: 600 }}>{reqStatus}</span>}
+            </form>
             <div style={{ border: `1px solid ${c.divider}`, borderRadius: 12, padding: 16 }}>
               <strong>Corporate Annual Gala — Mumbai</strong>
               <p style={{ margin: '6px 0', fontSize: 13, color: c.muted }}>Status: Open · 6 Businesses Responded · 3 Active Threads</p>

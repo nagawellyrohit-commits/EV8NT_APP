@@ -14,6 +14,8 @@ import { AuthBillingScreen } from './screens/AuthBillingScreen';
 import { WorkspaceOpsScreen } from './screens/WorkspaceOpsScreen';
 import { LiveQrScannerScreen } from './screens/LiveQrScannerScreen';
 import { ReportsAndThemeScreen } from './screens/ReportsAndThemeScreen';
+import { MobilityAndVenueScreen } from './screens/MobilityAndVenueScreen';
+import { ExtendedOpsCampaignsScreen } from './screens/ExtendedOpsCampaignsScreen';
 
 /**
  * EV8NT Native Expo React Native Application Root (Android & iOS)
@@ -25,7 +27,7 @@ export default function App() {
   const shell = useMemo(() => new MobileShellController(), []);
   const [domain, setDomain] = useState<ActiveDomain>('marketplace');
   const [mktTab, setMktTab] = useState<'home' | 'explore' | 'saved' | 'enquiries' | 'chat'>('home');
-  const [wsTab, setWsTab] = useState<'overview' | 'events' | 'scan' | 'tasks' | 'theme'>('overview');
+  const [wsTab, setWsTab] = useState<'overview' | 'events' | 'scan' | 'tasks' | 'venue' | 'ops' | 'theme'>('overview');
   const [showAuth, setShowAuth] = useState(false);
   const [palette, setPalette] = useState<PaletteName>('control');
   const [mode, setMode] = useState<ThemeMode>('light');
@@ -86,6 +88,18 @@ export default function App() {
             shell={shell}
             eventId="demo-event-001"
             scannerUserId={userSession?.userId ?? 'dev-scanner-001'}
+          />
+        ) : wsTab === 'venue' ? (
+          <MobilityAndVenueScreen
+            theme={theme}
+            eventId="demo-event-001"
+            ownerUserId={userSession?.userId ?? 'dev-owner-001'}
+          />
+        ) : wsTab === 'ops' ? (
+          <ExtendedOpsCampaignsScreen
+            theme={theme}
+            workspaceId="dev-workspace-001"
+            eventId="demo-event-001"
           />
         ) : wsTab === 'theme' ? (
           <ReportsAndThemeScreen

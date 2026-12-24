@@ -402,6 +402,22 @@ export function WorkspacePreview() {
               <button type="button" onClick={() => runLiveReport(selectedReportId)} style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '10px 16px', fontWeight: 700, cursor: 'pointer' }}>
                 {reportLoading ? 'Executing...' : 'Execute Live SQL'}
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!reportOutput) return;
+                  const blob = new Blob([JSON.stringify(reportOutput, null, 2)], { type: 'application/json' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `ev8nt-report-${selectedReportId}.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                style={{ border: `1px solid ${c.divider}`, background: c.canvas, color: c.text, borderRadius: 8, padding: '10px 14px', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Export JSON
+              </button>
             </div>
             <pre style={{ background: '#F7F5F6', color: '#30272D', padding: 14, borderRadius: 10, overflowX: 'auto', fontSize: 12 }}>
               {JSON.stringify(reportOutput ?? { status: 'Select a canonical report to execute live SQL.' }, null, 2)}
