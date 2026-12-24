@@ -18,6 +18,7 @@ export function CampaignsAndChatScreen(props: {
   workspaceId?: string;
   eventId?: string;
   senderUserId?: string;
+  channels?: Array<{ id: string; channelType: string; provider: string; senderIdentifier: string }>;
   onBack?: () => void;
 }) {
   const { colors: c, mode } = props.theme;
@@ -94,14 +95,34 @@ export function CampaignsAndChatScreen(props: {
     }
   };
 
-  const dispatchCampaign = () => {
-    if (!templateApproved) {
+  const dispatchCampaign = async () => {
+    if (!props.workspaceId) return;
+    const channel = props.channels?.[0];
+    const template = templates[0];
+    if (!channel || !template) {
       setTone('warning');
-      setNotice('WhatsApp bulk campaigns require an approved Meta template before sending.');
+      setNotice(
+        templateApproved
+          ? 'Connect a WhatsApp/Email channel and create a template first to dispatch live campaigns.'
+          : 'WhatsApp bulk campaigns require an approved Meta template before sending.',
+      );
       return;
     }
-    setTone('success');
-    setNotice(`Campaign queued for WhatsApp Business delivery (${campaignsCount} prior campaigns on record). Direct third-party billing applies.`);
+    try {
+      const res = await api.dispatchCampaign({
+        workspaceId: props.workspaceId,
+        eventId: props.eventId,
+        channelId: channel.id,
+        templateId: template.id,
+        name: `Event Update ${new Date().toLocaleDateString('en-IN')}`,
+        audienceType: 'dynamic',
+      });
+      setTone('success');
+      setNotice(`Campaign dispatched to ${res.recipientCount} dynamic recipients (sandbox mode — direct third-party billing).`);
+    } catch (e) {
+      setTone('warning');
+      setNotice(`Server gate blocked dispatch: ${String(e)}`);
+    }
   };
 
   return (
@@ -200,7 +221,11 @@ export function CampaignsAndChatScreen(props: {
               <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>
                 Connect your own verified Meta Business account for two-way messaging and template campaigns. Messaging fees are billed directly by Meta.
               </Text>
-              <StatusBadge theme={props.theme} label="Pending Meta Verification" tone="warning" />
+              <StatusBadge
+                theme={props.theme}
+                label={props.channels && props.channels.some((ch) => ch.channelType === 'whatsapp') ? 'Sandbox Connected' : 'Pending Meta Verification'}
+                tone={props.channels && props.channels.some((ch) => ch.channelType === 'whatsapp') ? 'success' : 'warning'}
+              />
             </SurfaceCard>
             <SurfaceCard theme={props.theme}>
               <View style={styles.rowGap}>

@@ -8,7 +8,7 @@ import {
   type SurfaceTreatment,
   type ThemeMode,
 } from '@ev8nt/design-tokens';
-import { CANONICAL_REPORTS, type ReportRoleFamily } from '@ev8nt/report-specs';
+import { CANONICAL_REPORTS, REPORT_HUBS, type ReportRoleFamily } from '@ev8nt/report-specs';
 import { Ev8ntMobileApiClient, type MobileReportResult } from '../services/api-client';
 import {
   ActionButton,
@@ -45,6 +45,9 @@ export function ReportsAndThemeScreen(props: {
   const [tab, setTab] = useState<'reports' | 'theme'>('reports');
   const [roleFilter, setRoleFilter] = useState<'all' | ReportRoleFamily>('all');
   const [search, setSearch] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(40);
+  const [hubModalOpen, setHubModalOpen] = useState(false);
+  const [selectedHub, setSelectedHub] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [activeReport, setActiveReport] = useState<MobileReportResult | null>(null);
   const [notice, setNotice] = useState('');
@@ -83,7 +86,7 @@ export function ReportsAndThemeScreen(props: {
       <ScreenHeader
         theme={props.theme}
         title="Reports & Theme Studio"
-        subtitle={`Explore all ${CANONICAL_REPORTS.length} live reports or customise your EV8NT appearance.`}
+        subtitle={`Explore all ${CANONICAL_REPORTS.length} live reports across ${REPORT_HUBS.length} hubs, or customise appearance.`}
         onBack={props.onBack}
         backLabel="Back"
       />
@@ -213,11 +216,20 @@ export function ReportsAndThemeScreen(props: {
               })}
             </ScrollView>
 
-            <Text style={{ fontSize: 12, color: c.muted }}>
-              Showing {filteredReports.length} of {CANONICAL_REPORTS.length} canonical reports.
-            </Text>
+            <View style={styles.rowBetween}>
+              <Text style={{ fontSize: 12, color: c.muted }}>
+                Showing {Math.min(visibleLimit, filteredReports.length)} of {filteredReports.length} canonical reports ({REPORT_HUBS.length} hubs).
+              </Text>
+              <ActionButton
+                theme={props.theme}
+                label={selectedHub ? 'Hub Filter On' : `All ${REPORT_HUBS.length} Hubs`}
+                variant="outline"
+                compact
+                onPress={() => setHubModalOpen(true)}
+              />
+            </View>
 
-            {filteredReports.slice(0, 40).map((rep) => (
+            {filteredReports.slice(0, visibleLimit).map((rep) => (
               <SurfaceCard key={rep.id} theme={props.theme}>
                 <View style={styles.rowBetween}>
                   <View style={styles.rowGap}>
@@ -251,10 +263,13 @@ export function ReportsAndThemeScreen(props: {
               </SurfaceCard>
             ))}
 
-            {filteredReports.length > 40 && (
-              <Text style={{ fontSize: 12, color: c.muted, textAlign: 'center', marginTop: 4 }}>
-                Showing first 40 matches. Narrow your search or select a role family above to view all {filteredReports.length}.
-              </Text>
+            {filteredReports.length > visibleLimit && (
+              <ActionButton
+                theme={props.theme}
+                label={`Show More (${filteredReports.length - visibleLimit} remaining)`}
+                variant="secondary"
+                onPress={() => setVisibleLimit((n) => n + 50)}
+              />
             )}
           </>
         )}
@@ -281,13 +296,49 @@ export function ReportsAndThemeScreen(props: {
                 </Text>
               </View>
             ))}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
               <ActionButton theme={props.theme} label="CSV" variant="outline" compact onPress={() => openExport(activeReport.reportId, 'csv')} style={{ flex: 1 }} />
               <ActionButton theme={props.theme} label="Excel" variant="outline" compact onPress={() => openExport(activeReport.reportId, 'excel')} style={{ flex: 1 }} />
               <ActionButton theme={props.theme} label="PDF" variant="outline" compact onPress={() => openExport(activeReport.reportId, 'pdf_html')} style={{ flex: 1 }} />
+              <ActionButton theme={props.theme} label="JSON" variant="outline" compact onPress={() => openExport(activeReport.reportId, 'json')} style={{ flex: 1 }} />
             </View>
           </>
         )}
+      </SheetModal>
+
+      <SheetModal theme={props.theme} visible={hubModalOpen} title={`All ${REPORT_HUBS.length} Contextual Report Hubs`} onClose={() => setHubModalOpen(false)}>
+        <ActionButton
+          theme={props.theme}
+          label="Show All Hubs"
+          variant={selectedHub === null ? 'primary' : 'outline'}
+          compact
+          onPress={() => {
+            setSelectedHub(null);
+            setHubModalOpen(false);
+          }}
+        />
+        {REPORT_HUBS.map((hub) => (
+          <Pressable
+            key={hub.id}
+            onPress={() => {
+              setSelectedHub(hub.id);
+              setSearch(hub.name.split(' ')[0] ?? '');
+              setHubModalOpen(false);
+            }}
+            style={{
+              borderWidth: 1,
+              borderColor: selectedHub === hub.id ? c.accent : c.divider,
+              borderRadius: 10,
+              padding: 10,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '600', color: c.text, flex: 1 }}>{hub.name}</Text>
+            <StatusBadge theme={props.theme} label={hub.id} tone="neutral" />
+          </Pressable>
+        ))}
       </SheetModal>
     </View>
   );

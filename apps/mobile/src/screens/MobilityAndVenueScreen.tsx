@@ -42,6 +42,7 @@ const BASE_LAYOUT: VenueLayoutDocument = {
 export function MobilityAndVenueScreen(props: {
   theme: ResolvedTheme;
   eventId: string;
+  workspaceId?: string;
   ownerUserId: string;
   onBack?: () => void;
 }) {
@@ -70,6 +71,13 @@ export function MobilityAndVenueScreen(props: {
   const [stayModal, setStayModal] = useState(false);
   const [hotelName, setHotelName] = useState('');
   const [roomCount, setRoomCount] = useState('20');
+
+  const [transferModal, setTransferModal] = useState(false);
+  const [legName, setLegName] = useState('');
+  const [pickupLoc, setPickupLoc] = useState('BOM Airport T2');
+  const [dropLoc, setDropLoc] = useState('Grand Meridian Hotel');
+  const [driverName, setDriverName] = useState('');
+  const [lastLayoutId, setLastLayoutId] = useState<string | null>(null);
 
   const seating = useMemo(() => {
     const generated = generateZoneSeating({
@@ -111,11 +119,67 @@ export function MobilityAndVenueScreen(props: {
   const handleSaveLayout = async () => {
     try {
       const saved = await api.saveVenueLayout(props.eventId, BASE_LAYOUT.spaceName, seating.layout);
+      setLastLayoutId(saved.id);
       setTone('success');
       setFeedback(`Venue layout version v${saved.version} saved.`);
     } catch {
       setTone('warning');
       setFeedback('Could not sync layout — verify server connection in Profile.');
+    }
+  };
+
+  const handleExportSeating = async () => {
+    if (!lastLayoutId) {
+      setTone('info');
+      setFeedback('Tap Save Version first to generate a 4-column seating export (Seat Set Number, Name, Guest ID, Mobile).');
+      return;
+    }
+    try {
+      const rows = await api.exportSeatingRows(lastLayoutId);
+      setTone('success');
+      setFeedback(`4-column seating export ready (${rows.length} allocated seats).`);
+    } catch (e) {
+      setTone('error');
+      setFeedback(`Export error: ${String(e)}`);
+    }
+  };
+
+  const handleAddTransfer = async () => {
+    if (!legName.trim()) return;
+    try {
+      await api.createTransferLeg(props.eventId, {
+        legName: legName.trim(),
+        pickupLocation: pickupLoc.trim() || 'Airport',
+        dropLocation: dropLoc.trim() || 'Hotel',
+        scheduledAt: '2026-12-27T11:00:00Z',
+        driverName: driverName.trim() || undefined,
+        seatCapacity: 4,
+        luggageCapacity: 4,
+      });
+      setLegName('');
+      setDriverName('');
+      setTransferModal(false);
+      setTone('success');
+      setFeedback('Transfer leg added.');
+      await reloadMobility();
+    } catch (e) {
+      setTone('error');
+      setFeedback(`Could not save transfer: ${String(e)}`);
+    }
+  };
+
+  const handleBulkGuestDemo = async () => {
+    if (!props.workspaceId) return;
+    try {
+      const res = await api.bulkRegisterGuests(props.eventId, props.workspaceId, [
+        { firstName: 'Neha', lastName: 'Kapoor', mobileE164: '+919820088101', guestCategory: 'VIP' },
+        { firstName: 'Vikram', lastName: 'Rao', mobileE164: '+919820088102', guestCategory: 'Speaker' },
+      ]);
+      setTone('success');
+      setFeedback(`Bulk guest import verified (${res.createdOrUpdated} records processed).`);
+    } catch (e) {
+      setTone('error');
+      setFeedback(`Bulk import error: ${String(e)}`);
     }
   };
 
@@ -298,6 +362,13 @@ export function MobilityAndVenueScreen(props: {
                 style={{ flex: 1 }}
               />
             </View>
+            <ActionButton
+              theme={props.theme}
+              label="4-Column Seating Export"
+              variant="outline"
+              compact
+              onPress={handleExportSeating}
+            />
           </SurfaceCard>
         )}
 
@@ -382,11 +453,29 @@ export function MobilityAndVenueScreen(props: {
 
         {subTab === 'stay' && (
           <>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <ActionButton
+                theme={props.theme}
+                label="Add Room Block"
+                icon={<BedDouble size={16} color="#FFFFFF" />}
+                onPress={() => setStayModal(true)}
+                style={{ flex: 1 }}
+              />
+              <ActionButton
+                theme={props.theme}
+                label="Add Transfer"
+                variant="secondary"
+                icon={<Bus size={16} color={c.accent} />}
+                onPress={() => setTransferModal(true)}
+                style={{ flex: 1 }}
+              />
+            </View>
             <ActionButton
               theme={props.theme}
-              label="Add Hotel Room Block"
-              icon={<BedDouble size={16} color="#FFFFFF" />}
-              onPress={() => setStayModal(true)}
+              label="Unified Bulk Guest Import (Sample 2 Rows)"
+              variant="outline"
+              compact
+              onPress={handleBulkGuestDemo}
             />
             {blocks.map((b) => (
               <SurfaceCard key={b.id} theme={props.theme}>
@@ -429,6 +518,14 @@ export function MobilityAndVenueScreen(props: {
         <FormField theme={props.theme} label="Property Name" value={hotelName} onChangeText={setHotelName} placeholder="e.g. Taj Lands End" />
         <FormField theme={props.theme} label="Reserved Rooms" value={roomCount} onChangeText={setRoomCount} keyboardType="number-pad" />
         <ActionButton theme={props.theme} label="Save Room Block" onPress={handleAddHotel} />
+      </SheetModal>
+
+      <SheetModal theme={props.theme} visible={transferModal} title="Add Transfer Leg" onClose={() => setTransferModal(false)}>
+        <FormField theme={props.theme} label="Transfer Name" value={legName} onChangeText={setLegName} placeholder="e.g. VIP Airport Pickup" />
+        <FormField theme={props.theme} label="Pickup Location" value={pickupLoc} onChangeText={setPickupLoc} />
+        <FormField theme={props.theme} label="Drop Location" value={dropLoc} onChangeText={setDropLoc} />
+        <FormField theme={props.theme} label="Driver Name (optional)" value={driverName} onChangeText={setDriverName} />
+        <ActionButton theme={props.theme} label="Save Transfer" onPress={handleAddTransfer} />
       </SheetModal>
     </View>
   );

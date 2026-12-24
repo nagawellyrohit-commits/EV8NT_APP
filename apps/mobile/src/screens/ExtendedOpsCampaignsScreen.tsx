@@ -36,6 +36,9 @@ export function ExtendedOpsCampaignsScreen(props: {
   const [fieldA, setFieldA] = useState('');
   const [fieldB, setFieldB] = useState('');
   const [qty, setQty] = useState('50');
+  const [moveItem, setMoveItem] = useState<{ id: string; name: string } | null>(null);
+  const [moveQty, setMoveQty] = useState('5');
+  const [moveType, setMoveType] = useState<'issue' | 'consume' | 'return_reusable' | 'damaged'>('issue');
 
   const reload = async () => {
     try {
@@ -162,11 +165,29 @@ export function ExtendedOpsCampaignsScreen(props: {
               <SurfaceCard key={v.id} theme={props.theme}>
                 <View style={styles.rowBetween}>
                   <Text style={{ fontSize: 15, fontWeight: '700', color: c.text, flex: 1 }}>{v.title}</Text>
-                  <StatusBadge theme={props.theme} label={v.deliveryStatus ?? 'assigned'} tone="info" />
+                  <StatusBadge theme={props.theme} label={v.deliveryStatus ?? 'assigned'} tone={v.deliveryStatus === 'accepted' ? 'success' : v.deliveryStatus === 'issue' ? 'error' : 'info'} />
                 </View>
                 <Text style={{ fontSize: 12.5, color: c.muted }}>
                   {v.vendorName} · {v.category}
                 </Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {(['delivered', 'accepted', 'issue'] as const).map((st) => (
+                    <ActionButton
+                      key={st}
+                      theme={props.theme}
+                      label={st[0]!.toUpperCase() + st.slice(1)}
+                      variant={st === 'accepted' ? 'success' : st === 'issue' ? 'danger' : 'outline'}
+                      compact
+                      onPress={async () => {
+                        await api.updateVendorDelivery(v.id, st);
+                        setTone('success');
+                        setFeedback(`Vendor status updated to ${st}.`);
+                        await reload();
+                      }}
+                      style={{ flex: 1 }}
+                    />
+                  ))}
+                </View>
               </SurfaceCard>
             ))
           ))}
@@ -187,6 +208,13 @@ export function ExtendedOpsCampaignsScreen(props: {
                   <StatusBadge theme={props.theme} label={`${it.openingQty} ${it.unit}`} tone="accent" />
                 </View>
                 <Text style={{ fontSize: 12.5, color: c.muted }}>{it.category}</Text>
+                <ActionButton
+                  theme={props.theme}
+                  label="Log Stock Movement"
+                  variant="outline"
+                  compact
+                  onPress={() => setMoveItem({ id: it.id, name: it.name })}
+                />
               </SurfaceCard>
             ))
           ))}
@@ -270,6 +298,46 @@ export function ExtendedOpsCampaignsScreen(props: {
           <FormField theme={props.theme} label="Opening Quantity" value={qty} onChangeText={setQty} keyboardType="number-pad" />
         )}
         <ActionButton theme={props.theme} label="Save" onPress={submit} />
+      </SheetModal>
+
+      <SheetModal
+        theme={props.theme}
+        visible={Boolean(moveItem)}
+        title={moveItem ? `Stock Movement · ${moveItem.name}` : 'Stock Movement'}
+        onClose={() => setMoveItem(null)}
+      >
+        <SegmentedTabs
+          theme={props.theme}
+          tabs={[
+            { id: 'issue', label: 'Issue' },
+            { id: 'consume', label: 'Consume' },
+            { id: 'return_reusable', label: 'Return' },
+            { id: 'damaged', label: 'Damaged' },
+          ]}
+          activeId={moveType}
+          onChange={setMoveType}
+        />
+        <FormField theme={props.theme} label="Quantity" value={moveQty} onChangeText={setMoveQty} keyboardType="number-pad" />
+        <ActionButton
+          theme={props.theme}
+          label="Record Movement"
+          onPress={async () => {
+            if (!moveItem) return;
+            try {
+              await api.recordInventoryMovement(moveItem.id, {
+                movementType: moveType,
+                quantity: Number(moveQty) || 1,
+              });
+              setMoveItem(null);
+              setTone('success');
+              setFeedback('Inventory movement recorded.');
+              await reload();
+            } catch (e) {
+              setTone('error');
+              setFeedback(`Movement error: ${String(e)}`);
+            }
+          }}
+        />
       </SheetModal>
     </View>
   );

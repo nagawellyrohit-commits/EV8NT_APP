@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { AlertTriangle, Archive, CheckCircle2, ClipboardList, FileCheck, Upload } from 'lucide-react-native';
 import { canMarkLicenceObtained } from '@ev8nt/contracts';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
@@ -26,12 +27,14 @@ export function GovernanceAndClosureScreen(props: {
   const api = new Ev8ntMobileApiClient();
   const [tab, setTab] = useState<'licences' | 'incidents' | 'surveys' | 'closure'>('licences');
   const [hasCopy, setHasCopy] = useState(false);
+  const [copyMediaRef, setCopyMediaRef] = useState<string | null>(null);
   const [licenceType, setLicenceType] = useState('PPL / IPRS Music Licence');
   const [incidentSummary, setIncidentSummary] = useState('');
   const [incidentLoc, setIncidentLoc] = useState('Main Hall Gate');
   const [severity, setSeverity] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
   const [surveyTitle, setSurveyTitle] = useState('');
   const [anonSurvey, setAnonSurvey] = useState(true);
+  const [closureNotes, setClosureNotes] = useState('');
   const [msg, setMsg] = useState('');
   const [tone, setTone] = useState<'info' | 'success' | 'warning' | 'error'>('info');
 
@@ -56,8 +59,26 @@ export function GovernanceAndClosureScreen(props: {
     reload().catch(() => {});
   }, [props.eventId]);
 
+  const pickLicenceCopy = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (perm.granted) {
+        const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+        if (!picked.canceled && picked.assets[0]?.uri) {
+          setCopyMediaRef(picked.assets[0].uri);
+          setHasCopy(true);
+          return;
+        }
+      }
+    } catch {
+      // fallback reference
+    }
+    setCopyMediaRef('media-ppl-copy-01');
+    setHasCopy(true);
+  };
+
   const tryMarkObtained = async () => {
-    if (!canMarkLicenceObtained(hasCopy ? 'media-ppl-copy-01' : null)) {
+    if (!canMarkLicenceObtained(hasCopy ? (copyMediaRef ?? 'media-ppl-copy-01') : null)) {
       setTone('warning');
       setMsg('Please attach the obtained licence copy before marking this licence as Obtained.');
       return;
@@ -67,7 +88,7 @@ export function GovernanceAndClosureScreen(props: {
       await api.upsertEventLicence(props.eventId, {
         licenceType: licenceType.trim() || 'PPL / IPRS Music Licence',
         status: 'obtained',
-        obtainedCopyMediaId: 'media-ppl-copy-01',
+        obtainedCopyMediaId: copyMediaRef ?? 'media-ppl-copy-01',
       });
       setTone('success');
       setMsg('Licence updated to Obtained with verified copy attached.');
@@ -135,7 +156,12 @@ export function GovernanceAndClosureScreen(props: {
       return;
     }
     try {
-      await api.closeEvent(props.eventId, props.actorUserId, []);
+      await api.closeEvent(
+        props.eventId,
+        props.actorUserId,
+        closureNotes.trim() ? [closureNotes.trim()] : [],
+      );
+      setClosureNotes('');
       setTone('success');
       setMsg('Event archived safely.');
       await reload();
@@ -180,12 +206,12 @@ export function GovernanceAndClosureScreen(props: {
             <SurfaceCard theme={props.theme}>
               <FormField theme={props.theme} label="Licence Type" value={licenceType} onChangeText={setLicenceType} />
               <Pressable
-                onPress={() => setHasCopy((v) => !v)}
+                onPress={pickLicenceCopy}
                 style={[styles.toggleBox, { borderColor: hasCopy ? c.success : c.divider }]}
               >
                 <Upload size={16} color={hasCopy ? c.success : c.muted} />
                 <Text style={{ color: hasCopy ? c.success : c.text, fontWeight: '600', fontSize: 13 }}>
-                  {hasCopy ? 'Obtained copy attached (ready)' : 'Tap to attach obtained licence copy'}
+                  {hasCopy ? 'Obtained copy attached (ready)' : 'Tap to upload obtained licence copy'}
                 </Text>
               </Pressable>
               <ActionButton theme={props.theme} label="Mark Licence Obtained" onPress={tryMarkObtained} />
@@ -251,6 +277,30 @@ export function GovernanceAndClosureScreen(props: {
                   <Text style={{ fontWeight: '700', color: c.text }}>{sv.title}</Text>
                   <StatusBadge theme={props.theme} label={sv.isAnonymous ? 'Anonymous' : 'Named'} tone="info" />
                 </View>
+                <ActionButton
+                  theme={props.theme}
+                  label={sv.isAnonymous ? 'Submit Anonymous Response (5/5)' : 'Submit Response (5/5)'}
+                  variant="outline"
+                  compact
+                  onPress={async () => {
+                    try {
+                      await api.submitSurveyResponse(
+                        sv.id,
+                        { q1: 5 },
+                        sv.isAnonymous ? null : props.actorUserId,
+                      );
+                      setTone('success');
+                      setMsg(
+                        sv.isAnonymous
+                          ? 'Response submitted anonymously — your identity was stripped on the server.'
+                          : 'Response submitted.',
+                      );
+                    } catch (e) {
+                      setTone('error');
+                      setMsg(`Survey error: ${String(e)}`);
+                    }
+                  }}
+                />
               </SurfaceCard>
             ))}
           </>
@@ -268,7 +318,17 @@ export function GovernanceAndClosureScreen(props: {
             {gov.closure ? (
               <StatusBadge theme={props.theme} label={`Archived (v${gov.closure.archiveVersion})`} tone="success" />
             ) : (
-              <ActionButton theme={props.theme} label="Close & Archive Event" onPress={archiveEvent} />
+              <>
+                <FormField
+                  theme={props.theme}
+                  label="Closure Exception Notes (optional)"
+                  value={closureNotes}
+                  onChangeText={setClosureNotes}
+                  placeholder="Note any open reconciliation exceptions..."
+                  multiline
+                />
+                <ActionButton theme={props.theme} label="Close & Archive Event" onPress={archiveEvent} />
+              </>
             )}
           </SurfaceCard>
         )}

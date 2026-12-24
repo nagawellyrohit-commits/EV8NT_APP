@@ -29,9 +29,12 @@ export function WorkspaceDirectoryHierarchyScreen(props: {
   const [records, setRecords] = useState<
     Array<{ id: string; displayName: string; recordType: string; mobileE164?: string; designation?: string | null; accessState: string }>
   >([]);
-  const [members, setMembers] = useState<Array<{ id: string; userId: string; contextualRoleType: string }>>([]);
+  const [members, setMembers] = useState<Array<{ id: string; userId: string; contextualRoleType: string; reportingManagerMembershipId?: string | null }>>([]);
   const [msg, setMsg] = useState('');
   const [tone, setTone] = useState<'info' | 'success' | 'warning' | 'error'>('info');
+  const [mgrTargetId, setMgrTargetId] = useState('');
+  const [mgrId, setMgrId] = useState('');
+  const [disassocPaId, setDisassocPaId] = useState('');
 
   const [qrOpen, setQrOpen] = useState(false);
   const [qrInput, setQrInput] = useState('ev8nt://u/dev-qr-scanner-003');
@@ -109,6 +112,36 @@ export function WorkspaceDirectoryHierarchyScreen(props: {
     } catch (e) {
       setTone('error');
       setMsg(`Could not add contact: ${String(e)}`);
+    }
+  };
+
+  const handleAssignManager = async () => {
+    if (!props.workspaceId || !mgrTargetId.trim()) return;
+    try {
+      await api.updateReportingManager(props.workspaceId, mgrTargetId.trim(), mgrId.trim() || null);
+      setTone('success');
+      setMsg('Reporting line updated.');
+      await loadData();
+    } catch (e) {
+      setTone('error');
+      setMsg(`Hierarchy check blocked update (e.g. circular chain): ${String(e)}`);
+    }
+  };
+
+  const handleDisassociate = async (beneficiaryUserId: string) => {
+    if (!props.workspaceId || !props.actorUserId || !disassocPaId.trim()) {
+      setTone('warning');
+      setMsg('Enter the Paid Association ID to evaluate disassociation rules.');
+      return;
+    }
+    try {
+      await api.enforceDisassociation(props.workspaceId, beneficiaryUserId, disassocPaId.trim(), props.actorUserId);
+      setTone('success');
+      setMsg('Disassociation evaluated under the earlier-of-two continuity rule.');
+      await loadData();
+    } catch (e) {
+      setTone('error');
+      setMsg(`Disassociation check failed: ${String(e)}`);
     }
   };
 
@@ -213,14 +246,38 @@ export function WorkspaceDirectoryHierarchyScreen(props: {
         {members.length > 0 && (
           <SurfaceCard theme={props.theme}>
             <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>
-              Active Workspace Members ({members.length})
+              Active Workspace Members &amp; Hierarchy ({members.length})
             </Text>
             {members.map((m) => (
-              <View key={m.id} style={styles.rowBetween}>
-                <Text style={{ fontSize: 12.5, color: c.text }}>Member ID: {m.userId.slice(0, 12)}…</Text>
-                <StatusBadge theme={props.theme} label={m.contextualRoleType} tone="accent" />
+              <View key={m.id} style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.divider, paddingTop: 8 }}>
+                <View style={styles.rowBetween}>
+                  <Text style={{ fontSize: 12.5, color: c.text, flex: 1 }}>
+                    Member: {m.id.slice(0, 8)}… {m.reportingManagerMembershipId ? `→ Mgr ${m.reportingManagerMembershipId.slice(0, 6)}…` : '(Top Level)'}
+                  </Text>
+                  <StatusBadge theme={props.theme} label={m.contextualRoleType} tone="accent" />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <ActionButton
+                    theme={props.theme}
+                    label="Set as Target"
+                    variant="outline"
+                    compact
+                    onPress={() => setMgrTargetId(m.id)}
+                  />
+                  <ActionButton
+                    theme={props.theme}
+                    label="Disassociate PA"
+                    variant="outline"
+                    compact
+                    onPress={() => handleDisassociate(m.userId)}
+                  />
+                </View>
               </View>
             ))}
+            <FormField theme={props.theme} label="Target Membership ID" value={mgrTargetId} onChangeText={setMgrTargetId} placeholder="Tap Set as Target above" />
+            <FormField theme={props.theme} label="Reporting Manager Membership ID (blank = top)" value={mgrId} onChangeText={setMgrId} placeholder="Optional manager membership ID" />
+            <FormField theme={props.theme} label="Paid Association ID (for Disassociation)" value={disassocPaId} onChangeText={setDisassocPaId} placeholder="Optional PA UUID" />
+            <ActionButton theme={props.theme} label="Update Reporting Manager" compact onPress={handleAssignManager} />
           </SurfaceCard>
         )}
       </ScrollView>

@@ -26,8 +26,9 @@ import {
 
 export function AuthBillingScreen(props: {
   theme: ResolvedTheme;
-  existingSession?: { userId: string; fullName: string; personalQr: string } | null;
-  onAuthenticated: (session: { userId: string; fullName: string; personalQr: string }) => void;
+  existingSession?: { userId: string; fullName: string; personalQr: string; sessionId?: string } | null;
+  onAuthenticated: (session: { userId: string; fullName: string; personalQr: string; sessionId?: string }) => void;
+  onSignedOut?: () => void;
   onBack?: () => void;
 }) {
   const { colors: c } = props.theme;
@@ -50,6 +51,8 @@ export function AuthBillingScreen(props: {
   const [legalDocs, setLegalDocs] = useState<MobileLegalDoc[]>([]);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [acceptedDocIds, setAcceptedDocIds] = useState<string[]>([]);
+  const [reassignPsId, setReassignPsId] = useState('');
+  const [reassignToUserId, setReassignToUserId] = useState('');
 
   const [tariff, setTariff] = useState<{
     psTotal: number;
@@ -126,6 +129,7 @@ export function AuthBillingScreen(props: {
         userId: res.user.id,
         fullName: res.user.fullName,
         personalQr: res.personalOperationalQr,
+        sessionId: res.sessionId,
       });
       setTab('plans');
     } catch (e) {
@@ -199,6 +203,50 @@ export function AuthBillingScreen(props: {
       setFeedback(`Could not record acceptance: ${String(e)}`);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (props.existingSession?.sessionId) {
+      await api.logout(props.existingSession.sessionId).catch(() => {});
+    }
+    setMobileAuthSession({ accessToken: null, userId: null });
+    setUserId(null);
+    setPersonalQr(null);
+    setChallengeId(null);
+    setFeedbackTone('info');
+    setFeedback('Signed out safely.');
+    setTab('signin');
+    props.onSignedOut?.();
+  };
+
+  const handleReassignPs = async () => {
+    if (!userId || !reassignPsId.trim() || !reassignToUserId.trim()) {
+      setFeedbackTone('warning');
+      setFeedback('Enter both the Subscription ID and replacement User ID.');
+      return;
+    }
+    try {
+      await api.reassignPrimarySubscription(reassignPsId.trim(), userId, reassignToUserId.trim());
+      setReassignPsId('');
+      setReassignToUserId('');
+      setFeedbackTone('success');
+      setFeedback('Primary Subscription reassigned while preserving original expiry.');
+    } catch (e) {
+      setFeedbackTone('error');
+      setFeedback(`Reassignment failed: ${String(e)}`);
+    }
+  };
+
+  const openLegalCentre = async () => {
+    try {
+      const docs = await api.getActiveLegalDocuments();
+      setLegalDocs(docs);
+      setAcceptedDocIds(docs.map((d) => d.id));
+      setLegalModalOpen(true);
+    } catch {
+      setFeedbackTone('warning');
+      setFeedback('Could not load policy centre right now.');
     }
   };
 
@@ -387,6 +435,23 @@ export function AuthBillingScreen(props: {
                 </Text>
               </View>
             )}
+
+            <SurfaceCard theme={props.theme}>
+              <Text style={[styles.cardTitle, { color: c.text }]}>Payer Subscription Reassignment</Text>
+              <Text style={{ fontSize: 12, color: c.muted, lineHeight: 17 }}>
+                Transfer a residual paid Primary Subscription term to a validated replacement user while preserving original expiry and audit history.
+              </Text>
+              <FormField theme={props.theme} label="Subscription ID" value={reassignPsId} onChangeText={setReassignPsId} placeholder="PS UUID" />
+              <FormField theme={props.theme} label="Replacement User ID" value={reassignToUserId} onChangeText={setReassignToUserId} placeholder="User UUID" />
+              <ActionButton theme={props.theme} label="Reassign Term" variant="secondary" onPress={handleReassignPs} />
+            </SurfaceCard>
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <ActionButton theme={props.theme} label="Legal Centre" variant="outline" onPress={openLegalCentre} style={{ flex: 1 }} />
+              {userId ? (
+                <ActionButton theme={props.theme} label="Sign Out" variant="danger" onPress={handleLogout} style={{ flex: 1 }} />
+              ) : null}
+            </View>
           </>
         )}
 
@@ -453,6 +518,9 @@ export function AuthBillingScreen(props: {
               {doc.title} ({doc.versionCode})
             </Text>
             <Text style={{ fontSize: 12, color: c.muted, lineHeight: 17 }}>{doc.synopsisMd}</Text>
+            <Text style={{ fontSize: 11, color: c.accent, fontWeight: '600' }}>
+              Full text &amp; synopsis audio read-aloud pending AWS Polly production credentials.
+            </Text>
           </View>
         ))}
         <ActionButton theme={props.theme} label="I Accept All Listed Policies" loading={busy} onPress={acceptLegalAndRetry} />

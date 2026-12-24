@@ -28,6 +28,7 @@ export function BusinessMicrositeScreen(props: {
   minInr: number;
   basis: string;
   userId?: string;
+  requesterEstablishmentId?: string;
   onRaiseEnquiry: () => void;
   onBack?: () => void;
 }) {
@@ -71,7 +72,7 @@ export function BusinessMicrositeScreen(props: {
     try {
       await api.createNetworking({
         requesterUserId: props.userId,
-        requesterEstablishmentId: 'dev-est-001',
+        requesterEstablishmentId: props.requesterEstablishmentId ?? live.id,
         recipientEstablishmentId: live.id,
       });
       setNotice('Networking connection request sent.');

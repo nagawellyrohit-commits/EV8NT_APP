@@ -32,7 +32,12 @@ export function ProviderAdminScreen(props: {
 
   const [tickets, setTickets] = useState<Array<{ id: string; category: string; summary: string; status: string }>>([]);
   const [verifications, setVerifications] = useState<Array<{ id: string; status: string }>>([]);
+  const [moderationQueue, setModerationQueue] = useState<Array<{ id: string; s3Key?: string; moderationStatus?: string }>>([]);
+  const [taxonomy, setTaxonomy] = useState<Array<{ id: string; slug: string; name: string }>>([]);
+  const [auditLogs, setAuditLogs] = useState<Array<{ id: string; action: string; domain: string }>>([]);
   const [configs, setConfigs] = useState<Array<{ configKey: string; numericValue?: number | string | null; textValue?: string | null }>>([]);
+  const [cfgKey, setCfgKey] = useState('guest_checkin_gst_rate_pct');
+  const [cfgNum, setCfgNum] = useState('18');
 
   const [ticketRef, setTicketRef] = useState('');
   const [wsRef, setWsRef] = useState('');
@@ -43,6 +48,9 @@ export function ProviderAdminScreen(props: {
       const snap = await api.getProviderOverview();
       setTickets(snap.supportTickets ?? []);
       setVerifications(snap.verifications ?? []);
+      setModerationQueue(snap.moderationQueue ?? []);
+      setTaxonomy(snap.taxonomy ?? []);
+      setAuditLogs(snap.auditLogs ?? []);
       setConfigs(snap.commercialConfigs ?? []);
     } catch {
       setTone('warning');
@@ -135,6 +143,74 @@ export function ProviderAdminScreen(props: {
                 Provider staff never receive automatic access to private business operations or chats. Exceptional access always requires an open support ticket, reason, and time limit.
               </Text>
             </SurfaceCard>
+            {verifications.length > 0 && (
+              <SurfaceCard theme={props.theme}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>KYC Verification Queue</Text>
+                {verifications.map((v) => (
+                  <View key={v.id} style={{ gap: 6 }}>
+                    <View style={styles.rowBetween}>
+                      <Text style={{ fontSize: 12.5, color: c.text }}>Case {v.id.slice(0, 8)}…</Text>
+                      <StatusBadge theme={props.theme} label={v.status} tone="warning" />
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {(['verified', 'correction_requested', 'rejected'] as const).map((dec) => (
+                        <ActionButton
+                          key={dec}
+                          theme={props.theme}
+                          label={dec === 'correction_requested' ? 'Revise' : dec[0]!.toUpperCase() + dec.slice(1)}
+                          variant={dec === 'verified' ? 'success' : dec === 'rejected' ? 'danger' : 'outline'}
+                          compact
+                          onPress={async () => {
+                            if (!props.actorUserId) return;
+                            await api.resolveVerificationCase(v.id, props.actorUserId, dec, `Reviewed via mobile admin`);
+                            await reload();
+                          }}
+                          style={{ flex: 1 }}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                ))}
+              </SurfaceCard>
+            )}
+            {moderationQueue.length > 0 && (
+              <SurfaceCard theme={props.theme}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>Media Moderation Queue</Text>
+                {moderationQueue.map((m) => (
+                  <View key={m.id} style={{ gap: 6 }}>
+                    <Text style={{ fontSize: 12.5, color: c.text }}>{m.s3Key ?? m.id}</Text>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {(['cleared', 'quarantined', 'rejected'] as const).map((dec) => (
+                        <ActionButton
+                          key={dec}
+                          theme={props.theme}
+                          label={dec[0]!.toUpperCase() + dec.slice(1)}
+                          variant={dec === 'cleared' ? 'success' : dec === 'rejected' ? 'danger' : 'outline'}
+                          compact
+                          onPress={async () => {
+                            if (!props.actorUserId) return;
+                            await api.decideMediaModeration(m.id, props.actorUserId, dec);
+                            await reload();
+                          }}
+                          style={{ flex: 1 }}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                ))}
+              </SurfaceCard>
+            )}
+            {auditLogs.length > 0 && (
+              <SurfaceCard theme={props.theme}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>Recent Audit Trail ({auditLogs.length})</Text>
+                {auditLogs.slice(0, 6).map((a) => (
+                  <View key={a.id} style={styles.rowBetween}>
+                    <Text style={{ fontSize: 12, color: c.text, flex: 1 }}>{a.action}</Text>
+                    <StatusBadge theme={props.theme} label={a.domain} tone="neutral" />
+                  </View>
+                ))}
+              </SurfaceCard>
+            )}
           </>
         )}
 
@@ -175,21 +251,55 @@ export function ProviderAdminScreen(props: {
         )}
 
         {tab === 'config' && (
-          <SurfaceCard theme={props.theme}>
-            <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.text }}>Commercial Configuration</Text>
-            {configs.length === 0 ? (
-              <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>
-                Default approved schedule active: Primary Subscription ₹3,600/yr + GST · Paid Association ₹150/mo + GST · First 50 distinct guest check-ins per event free (tax rate configurable).
-              </Text>
-            ) : (
-              configs.map((cfg) => (
-                <View key={cfg.configKey} style={styles.rowBetween}>
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: c.text }}>{cfg.configKey}</Text>
-                  <StatusBadge theme={props.theme} label={String(cfg.numericValue ?? cfg.textValue ?? '—')} tone="accent" />
+          <>
+            <SurfaceCard theme={props.theme}>
+              <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.text }}>Commercial Configuration</Text>
+              {configs.length === 0 ? (
+                <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>
+                  Default approved schedule active: Primary Subscription ₹3,600/yr + GST · Paid Association ₹150/mo + GST · First 50 distinct guest check-ins per event free (tax rate configurable).
+                </Text>
+              ) : (
+                configs.map((cfg) => (
+                  <View key={cfg.configKey} style={styles.rowBetween}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.text }}>{cfg.configKey}</Text>
+                    <StatusBadge theme={props.theme} label={String(cfg.numericValue ?? cfg.textValue ?? '—')} tone="accent" />
+                  </View>
+                ))
+              )}
+              <FormField theme={props.theme} label="Config Key" value={cfgKey} onChangeText={setCfgKey} />
+              <FormField theme={props.theme} label="Numeric Value" value={cfgNum} onChangeText={setCfgNum} keyboardType="number-pad" />
+              <ActionButton
+                theme={props.theme}
+                label="Update Prospective Config"
+                onPress={async () => {
+                  if (!props.actorUserId) return;
+                  try {
+                    await api.upsertCommercialConfig({
+                      actorUserId: props.actorUserId,
+                      configKey: cfgKey.trim(),
+                      numericValue: Number(cfgNum),
+                    });
+                    setTone('success');
+                    setNotice('Commercial config updated prospectively.');
+                    await reload();
+                  } catch (e) {
+                    setTone('error');
+                    setNotice(`Update rejected: ${String(e)}`);
+                  }
+                }}
+              />
+            </SurfaceCard>
+            {taxonomy.length > 0 && (
+              <SurfaceCard theme={props.theme}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>Active Marketplace Categories ({taxonomy.length})</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {taxonomy.map((cat) => (
+                    <StatusBadge key={cat.id} theme={props.theme} label={cat.name} tone="info" />
+                  ))}
                 </View>
-              ))
+              </SurfaceCard>
             )}
-          </SurfaceCard>
+          </>
         )}
       </ScrollView>
     </View>

@@ -160,7 +160,11 @@ export function MarketplaceHomeScreen(props: {
   const [reqCat, setReqCat] = useState('venues');
   const [reqBusy, setReqBusy] = useState(false);
   const [reqFeedback, setReqFeedback] = useState('');
-  const [requirements, setRequirements] = useState<MobileRequirement[]>([]);
+  const [requirements, setRequirements] = useState<Array<MobileRequirement & { responseCount?: number; identityProtected?: boolean }>>([]);
+  const [reqActionMsg, setReqActionMsg] = useState('');
+  const [bizRegOpen, setBizRegOpen] = useState(false);
+  const [bizName, setBizName] = useState('');
+  const [bizMsg, setBizMsg] = useState('');
 
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<Array<{ id: string; text: string; mine?: boolean }>>([
@@ -365,52 +369,118 @@ export function MarketplaceHomeScreen(props: {
   }
 
   /* -------------------- ENQUIRIES & OPPORTUNITIES -------------------- */
+  const changeReqStatus = async (id: string, nextStatus: 'open' | 'paused' | 'completed') => {
+    try {
+      await api.updateRequirementStatus(id, nextStatus);
+      const rows = await api.listRequirements();
+      setRequirements(rows);
+      setReqActionMsg(`Requirement marked ${nextStatus}.`);
+    } catch (e) {
+      setReqActionMsg(`Could not update status: ${String(e)}`);
+    }
+  };
+
+  const registerBiz = async () => {
+    if (!bizName.trim() || !props.userId) {
+      setBizMsg('Sign in first and enter your business display name.');
+      return;
+    }
+    try {
+      await api.registerEstablishment({
+        classification: 'organization',
+        legalName: bizName.trim(),
+        displayName: bizName.trim(),
+        city,
+        primaryAdminUserId: props.userId,
+      });
+      setBizName('');
+      setBizMsg('Business submitted for verification review.');
+    } catch (e) {
+      setBizMsg(`Registration error: ${String(e)}`);
+    }
+  };
+
   if (props.activeTab === 'enquiries') {
     return (
       <ScrollView contentContainerStyle={[styles.pad, { backgroundColor: c.canvas }]}>
         <View style={styles.rowBetween}>
           <Text style={[styles.h1, { color: c.text }]}>Enquiries</Text>
-          <ActionButton
-            theme={props.theme}
-            label="Post New"
-            compact
-            onPress={() => {
-              setReqFeedback('');
-              setReqModal(true);
-            }}
-          />
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            <ActionButton
+              theme={props.theme}
+              label="List Business"
+              variant="outline"
+              compact
+              onPress={() => {
+                setBizMsg('');
+                setBizRegOpen(true);
+              }}
+            />
+            <ActionButton
+              theme={props.theme}
+              label="Post New"
+              compact
+              onPress={() => {
+                setReqFeedback('');
+                setReqModal(true);
+              }}
+            />
+          </View>
         </View>
 
+        <FeedbackBanner theme={props.theme} message={reqActionMsg} tone="info" />
+
+        {requirements.length === 0 ? (
+          <EmptyState
+            theme={props.theme}
+            icon={<ClipboardList size={20} color={c.accent} />}
+            title="No Enquiries Posted Yet"
+            message="Post a single-service or multi-vendor requirement to match with verified event partners. Active subscriptions reveal respondent details and chat."
+            actionLabel="Post Requirement"
+            onAction={() => setReqModal(true)}
+          />
+        ) : (
+          requirements.map((r) => (
+            <SurfaceCard key={r.id} theme={props.theme}>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.cardTitle, { color: c.text, flex: 1 }]}>{r.title}</Text>
+                <StatusBadge
+                  theme={props.theme}
+                  label={r.status}
+                  tone={r.status === 'open' ? 'success' : r.status === 'paused' ? 'warning' : 'neutral'}
+                />
+              </View>
+              <Text style={[styles.muted, { color: c.muted }]}>
+                {r.locationCity} · {r.distributionMode === 'open' ? 'Open Match' : 'Targeted'}
+                {r.indicativeBudgetInr ? ` · Budget ${formatInr(r.indicativeBudgetInr)}` : ''}
+                {typeof r.responseCount === 'number' ? ` · ${r.responseCount} responses` : ''}
+              </Text>
+              {r.identityProtected ? (
+                <Text style={[styles.softNote, { color: c.accent }]}>
+                  Counts only shown — subscribe (₹3,600/yr + GST) to view respondent identities and chat directly.
+                </Text>
+              ) : null}
+              <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                {r.status !== 'open' && (
+                  <ActionButton theme={props.theme} label="Reopen" variant="secondary" compact onPress={() => changeReqStatus(r.id, 'open')} />
+                )}
+                {r.status === 'open' && (
+                  <ActionButton theme={props.theme} label="Pause" variant="outline" compact onPress={() => changeReqStatus(r.id, 'paused')} />
+                )}
+                {r.status !== 'completed' && (
+                  <ActionButton theme={props.theme} label="Complete" variant="success" compact onPress={() => changeReqStatus(r.id, 'completed')} />
+                )}
+              </View>
+            </SurfaceCard>
+          ))
+        )}
+
         <SurfaceCard theme={props.theme}>
-          <View style={styles.rowBetween}>
-            <Text style={[styles.cardTitle, { color: c.text }]}>Corporate Annual Gala — {city}</Text>
-            <StatusBadge theme={props.theme} label="Open" tone="success" />
-          </View>
-          <Text style={[styles.muted, { color: c.muted }]}>
-            6 businesses matched · 3 active threads · Direct negotiation without platform commission.
-          </Text>
           <Text style={[styles.softNote, { color: c.accent }]}>
-            Active Primary Subscription (₹3,600/yr + GST) unlocks responding business details and direct chat.
+            Upgrade to an Annual Primary Subscription (₹3,600/yr + GST) to unlock respondent details, business networking, and direct chat.
           </Text>
           <ActionButton theme={props.theme} label="View Subscription Plans" onPress={props.onOpenAuthCheckout} />
         </SurfaceCard>
-
-        {requirements.map((r) => (
-          <SurfaceCard key={r.id} theme={props.theme}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.cardTitle, { color: c.text, flex: 1 }]}>{r.title}</Text>
-              <StatusBadge
-                theme={props.theme}
-                label={r.status}
-                tone={r.status === 'open' ? 'success' : 'neutral'}
-              />
-            </View>
-            <Text style={[styles.muted, { color: c.muted }]}>
-              {r.locationCity} · {r.distributionMode === 'open' ? 'Open Match' : 'Targeted'}
-              {r.indicativeBudgetInr ? ` · Budget ${formatInr(r.indicativeBudgetInr)}` : ''}
-            </Text>
-          </SurfaceCard>
-        ))}
 
         <SheetModal theme={props.theme} visible={reqModal} title="Post a Requirement" onClose={() => setReqModal(false)}>
           <FormField theme={props.theme} label="Event Title" value={reqTitle} onChangeText={setReqTitle} placeholder="e.g. Grand Wedding Reception" />
@@ -427,6 +497,12 @@ export function MarketplaceHomeScreen(props: {
           />
           <FeedbackBanner theme={props.theme} message={reqFeedback} tone={reqFeedback.includes('posted') ? 'success' : 'warning'} />
           <ActionButton theme={props.theme} label="Share Requirement" loading={reqBusy} onPress={submitRequirement} />
+        </SheetModal>
+
+        <SheetModal theme={props.theme} visible={bizRegOpen} title="Register Your Business" onClose={() => setBizRegOpen(false)}>
+          <FormField theme={props.theme} label="Business Display Name" value={bizName} onChangeText={setBizName} placeholder="e.g. Aura Stage & Sound" />
+          <FeedbackBanner theme={props.theme} message={bizMsg} tone={bizMsg.includes('submitted') ? 'success' : 'warning'} />
+          <ActionButton theme={props.theme} label="Submit For Verification" onPress={registerBiz} />
         </SheetModal>
       </ScrollView>
     );

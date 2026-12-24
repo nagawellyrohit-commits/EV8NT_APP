@@ -135,7 +135,9 @@ export class Ev8ntMobileApiClient {
     return this.requestJson<{
       ownerUserId: string | null;
       workspaceId: string | null;
+      establishmentId: string | null;
       workspaceName: string | null;
+      channels: Array<{ id: string; channelType: string; provider: string; senderIdentifier: string }>;
       events: Array<{
         id: string;
         name: string;
@@ -251,7 +253,127 @@ export class Ev8ntMobileApiClient {
   }
 
   listRequirements() {
-    return this.requestJson<MobileRequirement[]>('/v1/requirements');
+    return this.requestJson<Array<MobileRequirement & { responseCount?: number; identityProtected?: boolean }>>('/v1/requirements');
+  }
+
+  respondNetworking(id: string, status: 'accepted' | 'rejected' | 'blocked', shareContactCard = false) {
+    return this.requestJson(`/v1/networking/requests/${encodeURIComponent(id)}/respond`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, shareContactCard }),
+    });
+  }
+
+  createServiceListing(
+    establishmentId: string,
+    payload: {
+      primaryCategorySlug: string;
+      title: string;
+      description: string;
+      minCommercialValueInr: number;
+      pricingBasis: string;
+      coverageLocations: string[];
+    },
+  ) {
+    return this.requestJson(`/v1/establishments/${encodeURIComponent(establishmentId)}/services`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  refreshSession(refreshToken: string) {
+    return this.requestJson<{ accessToken: string; refreshToken?: string }>('/v1/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    });
+  }
+
+  reassignPrimarySubscription(psId: string, payerUserId: string, newBeneficiaryUserId: string) {
+    return this.requestJson(`/v1/subscriptions/ps/${encodeURIComponent(psId)}/reassign`, {
+      method: 'POST',
+      body: JSON.stringify({ payerUserId, newBeneficiaryUserId }),
+    });
+  }
+
+  updateReportingManager(workspaceId: string, membershipId: string, managerMembershipId: string | null) {
+    return this.requestJson(`/v1/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(membershipId)}/manager`, {
+      method: 'PATCH',
+      body: JSON.stringify({ managerMembershipId }),
+    });
+  }
+
+  enforceDisassociation(workspaceId: string, beneficiaryUserId: string, paidAssociationId: string, actorUserId: string) {
+    return this.requestJson(`/v1/workspaces/${encodeURIComponent(workspaceId)}/disassociate`, {
+      method: 'POST',
+      body: JSON.stringify({ beneficiaryUserId, paidAssociationId, actorUserId }),
+    });
+  }
+
+  exportSeatingRows(layoutId: string) {
+    return this.requestJson<Array<{ seatSetNumber: string; seatSetName: string; guestId: string; mobileNumber: string }>>(
+      `/v1/venue-layouts/${encodeURIComponent(layoutId)}/seating-export`,
+    );
+  }
+
+  bulkRegisterGuests(
+    eventId: string,
+    workspaceId: string,
+    rows: Array<{ firstName: string; lastName: string; mobileE164: string; email?: string; guestCategory?: string }>,
+  ) {
+    return this.requestJson<{ createdOrUpdated: number }>(`/v1/mobility/events/${encodeURIComponent(eventId)}/bulk-guests`, {
+      method: 'POST',
+      body: JSON.stringify({ workspaceId, rows }),
+    });
+  }
+
+  recordInventoryMovement(
+    itemId: string,
+    payload: {
+      movementType: 'reserve' | 'dispatch' | 'receive' | 'issue' | 'consume' | 'return_reusable' | 'damaged' | 'missing';
+      quantity: number;
+      physicalCount?: number;
+      notes?: string;
+    },
+  ) {
+    return this.requestJson(`/v1/ops/inventory/${encodeURIComponent(itemId)}/movements`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  submitSurveyResponse(surveyId: string, answers: Record<string, unknown>, respondentUserId?: string | null) {
+    return this.requestJson(`/v1/surveys/${encodeURIComponent(surveyId)}/responses`, {
+      method: 'POST',
+      body: JSON.stringify({ respondentUserId: respondentUserId ?? null, answers }),
+    });
+  }
+
+  dispatchCampaign(payload: {
+    workspaceId: string;
+    eventId?: string;
+    channelId: string;
+    templateId: string;
+    name: string;
+    audienceType: 'static' | 'dynamic';
+    staticRecipients?: string[];
+  }) {
+    return this.requestJson<{ recipientCount: number; sandboxDispatchMode?: boolean }>('/v1/campaigns', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  upsertTaxonomyCategory(payload: {
+    actorUserId: string;
+    slug: string;
+    name: string;
+    iconName: string;
+    pricingBasisLabel: string;
+    sortOrder?: number;
+  }) {
+    return this.requestJson('/v1/provider/taxonomy', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   }
 
   createRequirement(payload: {
@@ -512,6 +634,8 @@ export class Ev8ntMobileApiClient {
       giftItemName: string;
       scannerUserId: string;
       stationStockAvailable: number;
+      adminOverrideAuthorized?: boolean;
+      overrideReason?: string;
     },
   ) {
     return this.requestJson(`/v1/events/${encodeURIComponent(eventId)}/gifts/redeem`, {

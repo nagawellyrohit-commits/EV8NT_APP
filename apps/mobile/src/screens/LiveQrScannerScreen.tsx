@@ -20,9 +20,12 @@ export function LiveQrScannerScreen(props: {
 }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraActive, setCameraActive] = useState(false);
-  const [scanMode, setScanMode] = useState<'entry' | 'gift' | 'activity'>('entry');
+  const [scanMode, setScanMode] = useState<'entry' | 'exit' | 'reentry' | 'gift' | 'activity'>('entry');
   const [gateLabel, setGateLabel] = useState('Gate 1-A');
   const [giftName, setGiftName] = useState('Welcome Hamper');
+  const [overrideGift, setOverrideGift] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
+  const [lowWalletBanner, setLowWalletBanner] = useState(false);
   const [qrInput, setQrInput] = useState('E_GST:reg-demo-001');
   const [pendingCount, setPendingCount] = useState(props.shell.getPendingOfflineCount());
   const [history, setHistory] = useState<Array<{ token: string; mode: string; time: string; dup?: boolean }>>([]);
@@ -74,6 +77,9 @@ export function LiveQrScannerScreen(props: {
         async (_url, body) => {
           const payload = body as { scans: Parameters<Ev8ntMobileApiClient['syncOfflineScans']>[1] };
           const resp = await api.syncOfflineScans(props.eventId, payload.scans);
+          if ((resp as { billing?: { isLowBalanceWarning?: boolean } }).billing?.isLowBalanceWarning) {
+            setLowWalletBanner(true);
+          }
           return { ok: true, inserted: resp.inserted, duplicatesIgnored: resp.duplicatesIgnored };
         },
       );
@@ -87,6 +93,10 @@ export function LiveQrScannerScreen(props: {
   const handleGiftRedeem = async () => {
     const parsed = parseEv8ntQrCode(qrInput);
     const regId = parsed.entityId ?? qrInput;
+    if (overrideGift && !overrideReason.trim()) {
+      setFeedback('Please enter a written reason before authorizing a duplicate gift override.');
+      return;
+    }
     try {
       await new Ev8ntMobileApiClient().redeemGift(props.eventId, {
         clientTxId: `gift-${Date.now()}`,
@@ -95,10 +105,12 @@ export function LiveQrScannerScreen(props: {
         giftItemName: giftName,
         scannerUserId: props.scannerUserId,
         stationStockAvailable: 50,
+        adminOverrideAuthorized: overrideGift,
+        overrideReason: overrideGift ? overrideReason.trim() : undefined,
       });
       setFeedback(`Gift redeemed for ${regId} at ${gateLabel}.`);
-    } catch {
-      handleDecodedQr(qrInput);
+    } catch (e) {
+      setFeedback(`Gift desk check: ${String(e)}`);
     }
   };
 
@@ -115,19 +127,35 @@ export function LiveQrScannerScreen(props: {
         </View>
       </View>
 
-      <View style={styles.modeRow}>
-        {(['entry', 'gift', 'activity'] as const).map((m) => (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {(['entry', 'exit', 'reentry', 'gift', 'activity'] as const).map((m) => (
           <Pressable
             key={m}
             onPress={() => setScanMode(m)}
-            style={[styles.modeBtn, scanMode === m && styles.modeBtnActive]}
+            style={[styles.modeBtn, { paddingHorizontal: 13 }, scanMode === m && styles.modeBtnActive]}
           >
             <Text style={[styles.modeTxt, scanMode === m && styles.modeTxtActive]}>
-              {m === 'entry' ? 'Main Entry' : m === 'gift' ? 'Gift Desk' : 'Activity'}
+              {m === 'entry'
+                ? 'Entry'
+                : m === 'exit'
+                  ? 'Exit'
+                  : m === 'reentry'
+                    ? 'Re-Entry'
+                    : m === 'gift'
+                      ? 'Gift Desk'
+                      : 'Activity'}
             </Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
+
+      {lowWalletBanner && (
+        <View style={{ backgroundColor: '#FDF3E1', borderColor: '#996100', borderWidth: 1, borderRadius: 10, padding: 10 }}>
+          <Text style={{ color: '#996100', fontSize: 12, fontWeight: '700' }}>
+            Low event wallet balance — authorized live scanning continues uninterrupted. Please top up after peak check-in.
+          </Text>
+        </View>
+      )}
 
       <View style={styles.viewfinder}>
         {cameraActive && permission?.granted ? (
@@ -179,6 +207,28 @@ export function LiveQrScannerScreen(props: {
           </View>
         )}
       </View>
+
+      {scanMode === 'gift' && (
+        <View style={{ gap: 6 }}>
+          <Pressable
+            onPress={() => setOverrideGift((v) => !v)}
+            style={{ borderWidth: 1, borderColor: overrideGift ? '#996100' : '#CFC7CB', borderRadius: 9, padding: 10 }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: overrideGift ? '#996100' : '#30272D' }}>
+              Admin Duplicate Gift Override: {overrideGift ? 'ENABLED' : 'OFF'}
+            </Text>
+          </Pressable>
+          {overrideGift && (
+            <TextInput
+              value={overrideReason}
+              onChangeText={setOverrideReason}
+              placeholder="Required override reason"
+              style={styles.input}
+              placeholderTextColor="#7A6F75"
+            />
+          )}
+        </View>
+      )}
 
       <View>
         <Text style={styles.label}>Manual QR Fallback</Text>

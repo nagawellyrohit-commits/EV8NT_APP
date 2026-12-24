@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
   Modal,
@@ -35,6 +35,7 @@ import {
 } from '@ev8nt/design-tokens';
 import {
   EMULATOR_API_URL,
+  Ev8ntMobileApiClient,
   LAN_DEVICE_API_URL,
   getMobileApiBase,
   setMobileApiBase,
@@ -98,7 +99,35 @@ export default function App() {
     slug: 'grand-meridian-ballroom',
     name: 'Grand Meridian Ballroom',
   });
-  const [userSession, setUserSession] = useState<{ userId: string; fullName: string; personalQr: string } | null>(null);
+  const [userSession, setUserSession] = useState<{ userId: string; fullName: string; personalQr: string; sessionId?: string } | null>(null);
+  const [ctxIds, setCtxIds] = useState<{
+    ownerUserId: string;
+    workspaceId: string;
+    establishmentId: string;
+    eventId: string;
+    channels: Array<{ id: string; channelType: string; provider: string; senderIdentifier: string }>;
+  }>({
+    ownerUserId: 'dev-owner-001',
+    workspaceId: 'dev-workspace-001',
+    establishmentId: 'dev-est-001',
+    eventId: 'demo-event-001',
+    channels: [],
+  });
+
+  useEffect(() => {
+    new Ev8ntMobileApiClient()
+      .getDevPreviewContext()
+      .then((ctx) => {
+        setCtxIds({
+          ownerUserId: ctx.ownerUserId ?? 'dev-owner-001',
+          workspaceId: ctx.workspaceId ?? 'dev-workspace-001',
+          establishmentId: ctx.establishmentId ?? 'dev-est-001',
+          eventId: ctx.events[0]?.id ?? 'demo-event-001',
+          channels: ctx.channels ?? [],
+        });
+      })
+      .catch(() => {});
+  }, [apiTarget]);
 
   const isScanner = domain === 'workspace' && wsTab === 'scan';
   const theme = resolveTheme({
@@ -330,6 +359,7 @@ export default function App() {
             theme={theme}
             existingSession={userSession}
             onBack={() => setShowAuth(false)}
+            onSignedOut={() => setUserSession(null)}
             onAuthenticated={(sess) => {
               setUserSession(sess);
             }}
@@ -387,44 +417,46 @@ export default function App() {
           <LiveQrScannerScreen
             theme={theme}
             shell={shell}
-            eventId="demo-event-001"
-            scannerUserId={userSession?.userId ?? 'dev-scanner-001'}
+            eventId={ctxIds.eventId}
+            scannerUserId={userSession?.userId ?? ctxIds.ownerUserId}
           />
         ) : wsTab === 'venue' ? (
           <MobilityAndVenueScreen
             theme={theme}
-            eventId="demo-event-001"
-            ownerUserId={userSession?.userId ?? 'dev-owner-001'}
+            eventId={ctxIds.eventId}
+            workspaceId={ctxIds.workspaceId}
+            ownerUserId={userSession?.userId ?? ctxIds.ownerUserId}
             onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'ops' ? (
           <ExtendedOpsCampaignsScreen
             theme={theme}
-            workspaceId="dev-workspace-001"
-            eventId="demo-event-001"
+            workspaceId={ctxIds.workspaceId}
+            eventId={ctxIds.eventId}
             onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'directory' ? (
           <WorkspaceDirectoryHierarchyScreen
             theme={theme}
-            workspaceId="dev-workspace-001"
-            actorUserId={userSession?.userId}
+            workspaceId={ctxIds.workspaceId}
+            actorUserId={userSession?.userId ?? ctxIds.ownerUserId}
             onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'governance' ? (
           <GovernanceAndClosureScreen
             theme={theme}
-            eventId="demo-event-001"
-            workspaceId="dev-workspace-001"
-            actorUserId={userSession?.userId}
+            eventId={ctxIds.eventId}
+            workspaceId={ctxIds.workspaceId}
+            actorUserId={userSession?.userId ?? ctxIds.ownerUserId}
             onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'campaigns' ? (
           <CampaignsAndChatScreen
             theme={theme}
-            workspaceId="dev-workspace-001"
-            eventId="demo-event-001"
-            senderUserId={userSession?.userId}
+            workspaceId={ctxIds.workspaceId}
+            eventId={ctxIds.eventId}
+            senderUserId={userSession?.userId ?? ctxIds.ownerUserId}
+            channels={ctxIds.channels}
             onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'companion' ? (
@@ -436,8 +468,8 @@ export default function App() {
             checkedIn={false}
             hostReleasedSeat={false}
             roomDisclosed={false}
-            eventId="demo-event-001"
-            workspaceId="dev-workspace-001"
+            eventId={ctxIds.eventId}
+            workspaceId={ctxIds.workspaceId}
             onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'microsite' ? (
@@ -449,6 +481,7 @@ export default function App() {
             minInr={500000}
             basis="Event"
             userId={userSession?.userId}
+            requesterEstablishmentId={ctxIds.establishmentId}
             onBack={() => {
               setDomain('marketplace');
               setMktTab('home');
@@ -461,7 +494,7 @@ export default function App() {
         ) : wsTab === 'admin' ? (
           <ProviderAdminScreen
             theme={theme}
-            actorUserId={userSession?.userId}
+            actorUserId={userSession?.userId ?? ctxIds.ownerUserId}
             onBack={() => setWsTab('overview')}
           />
         ) : wsTab === 'theme' ? (
@@ -494,9 +527,9 @@ export default function App() {
         theme={theme}
         visible={askOpen}
         onClose={() => setAskOpen(false)}
-        callerUserId={userSession?.userId}
-        workspaceId="dev-workspace-001"
-        eventId="demo-event-001"
+        callerUserId={userSession?.userId ?? ctxIds.ownerUserId}
+        workspaceId={ctxIds.workspaceId}
+        eventId={ctxIds.eventId}
       />
 
       {/* Signature 6-Tab Marketplace / 5-Tab Workspace Bottom Navigation Bar */}

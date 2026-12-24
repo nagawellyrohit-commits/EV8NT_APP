@@ -38,19 +38,32 @@ export function GuestCompanionScreen(props: {
     checkedIn: boolean;
     seat: { seatSetNumber: string; seatSetName: string } | null;
     roomNumber: string | null;
+    activities?: Array<{ activityId: string; actualName: string; startsAt: string }>;
   } | null>(null);
+  const [guests, setGuests] = useState<Array<{ id: string; rsvpStatus?: string; seatRevealedAt?: string | null; roomDisclosedAt?: string | null; guest?: { firstName: string; lastName: string; mobileE164: string } }>>([]);
   const [rsvpMsg, setRsvpMsg] = useState('');
   const [regOpen, setRegOpen] = useState(false);
   const [gFirst, setGFirst] = useState('');
   const [gLast, setGLast] = useState('');
   const [gMob, setGMob] = useState('+919820022233');
 
+  const loadGuests = async () => {
+    if (!props.eventId) return;
+    try {
+      const list = await api.listEventGuests(props.eventId);
+      setGuests(list as typeof guests);
+    } catch {
+      // Offline graceful
+    }
+  };
+
   useEffect(() => {
     api
       .getGuestCompanion(props.companionToken)
       .then((res) => setLive(res))
       .catch(() => setLive(null));
-  }, [props.companionToken]);
+    loadGuests().catch(() => {});
+  }, [props.companionToken, props.eventId]);
 
   const fallbackSeat = canDiscloseSeatToGuest({
     guestCheckedIn: props.checkedIn,
@@ -91,6 +104,7 @@ export function GuestCompanionScreen(props: {
       setGLast('');
       setRegOpen(false);
       setRsvpMsg('Guest registered and personal pass link issued.');
+      await loadGuests();
     } catch (e) {
       setRsvpMsg(`Could not register guest: ${String(e)}`);
     }
@@ -168,20 +182,72 @@ export function GuestCompanionScreen(props: {
                 </Text>
               </View>
             </SurfaceCard>
+
+            {live?.activities && live.activities.length > 0 && (
+              <SurfaceCard theme={props.theme}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>My Named Itinerary</Text>
+                {live.activities.map((a) => (
+                  <View key={a.activityId} style={styles.rowBetween}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: c.text }}>{a.actualName}</Text>
+                    <Text style={{ fontSize: 11.5, color: c.muted }}>
+                      {new Date(a.startsAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                    </Text>
+                  </View>
+                ))}
+              </SurfaceCard>
+            )}
           </>
         ) : (
-          <SurfaceCard theme={props.theme}>
-            <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.text }}>Guest Registration &amp; Privacy</Text>
-            <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>
-              Seat numbers and hotel room allocations remain concealed from guests until check-in is completed and released by the host team.
-            </Text>
-            <ActionButton
-              theme={props.theme}
-              label="Register Single Guest"
-              icon={<UserPlus size={16} color="#FFFFFF" />}
-              onPress={() => setRegOpen(true)}
-            />
-          </SurfaceCard>
+          <>
+            <SurfaceCard theme={props.theme}>
+              <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.text }}>Guest Registration &amp; Privacy</Text>
+              <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>
+                Seat numbers and hotel room allocations remain concealed from guests until check-in is completed and released by the host team.
+              </Text>
+              <ActionButton
+                theme={props.theme}
+                label="Register Single Guest"
+                icon={<UserPlus size={16} color="#FFFFFF" />}
+                onPress={() => setRegOpen(true)}
+              />
+            </SurfaceCard>
+            {guests.map((g) => (
+              <SurfaceCard key={g.id} theme={props.theme}>
+                <View style={styles.rowBetween}>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: c.text }}>
+                    {g.guest ? `${g.guest.firstName} ${g.guest.lastName}` : g.id.slice(0, 8)}
+                  </Text>
+                  <StatusBadge theme={props.theme} label={(g.rsvpStatus ?? 'pending').toUpperCase()} tone="accent" />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <ActionButton
+                    theme={props.theme}
+                    label={g.seatRevealedAt ? 'Hide Seat' : 'Release Seat'}
+                    variant="outline"
+                    compact
+                    onPress={async () => {
+                      if (!props.eventId) return;
+                      await api.toggleSeatDisclosure(props.eventId, g.id, !g.seatRevealedAt);
+                      await loadGuests();
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                  <ActionButton
+                    theme={props.theme}
+                    label={g.roomDisclosedAt ? 'Hide Room' : 'Release Room'}
+                    variant="outline"
+                    compact
+                    onPress={async () => {
+                      if (!props.eventId) return;
+                      await api.toggleRoomDisclosure(props.eventId, g.id, !g.roomDisclosedAt);
+                      await loadGuests();
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </SurfaceCard>
+            ))}
+          </>
         )}
       </ScrollView>
 
