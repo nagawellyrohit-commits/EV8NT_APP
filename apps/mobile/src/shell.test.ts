@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MobileShellController } from './shell.js';
+import { buildTimestampedTaskMedia, parseEv8ntQrCode } from './services/device-services.js';
 
 describe('@ev8nt/mobile — Marketplace-First Shell, DEC-01 Switch & Offline Scan Queue', () => {
   it('opens in Marketplace, switches cleanly to Workspace with Marketplace bottom-right tab, and enforces local offline dedupe', () => {
@@ -61,5 +62,17 @@ describe('@ev8nt/mobile — Marketplace-First Shell, DEC-01 Switch & Offline Sca
     }));
     expect(synced.synced).toBe(1);
     expect(shell.getPendingOfflineCount()).toBe(0);
+  });
+
+  it('parses all 4 strict EV8NT QR scopes (U_OP, B_PUB, E_GST, E_ACT), rejects invalid QR, and stamps captured task media', () => {
+    expect(parseEv8ntQrCode('ev8nt://u/abc123').scope).toBe('U_OP');
+    expect(parseEv8ntQrCode('ev8nt://biz/grand-meridian').scope).toBe('B_PUB');
+    expect(parseEv8ntQrCode('E_GST:reg-99').scope).toBe('E_GST');
+    expect(parseEv8ntQrCode('E_ACT:act-42').scope).toBe('E_ACT');
+    expect(parseEv8ntQrCode('https://evil.example/phish').valid).toBe(false);
+
+    const media = buildTimestampedTaskMedia('file:///photo.jpg', ' Stage truss check ');
+    expect(media.description).toBe('Stage truss check');
+    expect(media.realCapturedAtIso).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 });

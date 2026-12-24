@@ -1,29 +1,25 @@
 # EV8NT — Screen & Interaction State Inventory (Figma File 03)
 
 > **Figma Target:** File 03 — `BUyd4dpLHhdbsXDVDX1suv` (16 organized pages).
-> **Historical Reference Inventory:** 433 identified screen and interaction state specimens across Mobile, Guest Companion Web, and Desktop Provider Console.
-> **Current File 03 Count (24 Dec 2026):** **73 total screens** (`7 Original Approved` + `66 Reconstructed — Pending Owner Visual Validation`) across all 16 pages, plus wired prototype navigation transitions.
-> **Provenance Governance (§06):** Reconstructed screens remain explicitly tagged `Reconstructed · Pending Validation` and are never claimed as exact reproductions of unavailable PNG specimens.
+> **Historical Reference Inventory:** 433 identified screen and interaction state specimens.
+> **Current File 03 Baseline (24 Dec 2026):** **89 total screens** (`7 Original Approved` + `82 Reconstructed — Pending Owner Visual Validation`) + **3 Reusable Component Sets (`EV8NT / Button`, `EV8NT / Status Pill`, `EV8NT / Surface Card` = 13 variants)** across all 16 pages.
+> **Provenance Governance:** Reconstructed screens remain explicitly tagged `Reconstructed · Pending Validation` and are never claimed as exact reproductions of unavailable PNG specimens.
 
----
-
-## Page-by-Page Inventory & Validation Status
-
-| File 03 Page | Domain & Journey Coverage | Original Approved | Reconstructed (Pending Validation) | Key Screens & Core States Mapped |
-|---|---|---:|---:|---|
-| **`00` — Design System & Foundations** | Tokens, Typography, Icons, Headers, Footers, Media | Foundations Present | **Remediated & Reconciled** | 34 semantic variables (5 palettes × Light/Dark), 36 DM Sans styles, EV8NT Logo, 79 Media swatches, 224 Lucide icons fixed (`1.85px` stroke), 10 Workspace footers updated (`Home` → `Marketplace` per `DEC-01`). |
-| **`01` — Home & Marketplace Discovery** | `NAV-01`–`02`, `VIS-01`–`05` | **7** | **2 Reconstructed** (`23:754`, `23:783`) | 7 Approved Originals + `Public Business Microsite (VIS-04)` → `Service Listing Detail & PR01 Breakdown`. |
-| **`02` — Enquiries, Listings & Subscriber Conversion** | `ENQ-01`–`08`, `LST-01`–`06` | 0 | **6 Reconstructed** (`14:740`, `14:837`, `14:935`, `14:1030`, `23:812`, `23:840`) | `Create Requirement`, `Enquiries Visitor Count-Only Gate`, `Open Opportunities Feed`, `List Your Business & PR01`, `Contextual Enquiry Chat` → `Business Networking Request`. |
-| **`03` — Registration, Subscription, Billing & Legal** | `ID-01`–`02`, `COM-01`–`06`, `LBS-01`–`07` | 0 | **5 Reconstructed** (`14:1125`, `14:1178`, `14:1237`, `14:1281`, `23:869`) | `Mobile OTP Verification`, `Legal Consent Gate`, `Primary Subscription UPI QR (₹4,248)`, `Billing Ledger`, `Paid Association (₹150/mo) & PS Reassignment`. |
-| **`04` — Workspace, Relationships & Permissions** | `NAV-03`, `WS-01`–`07`, `COM-06` | 0 | **5 Reconstructed** (`18:740`, `18:859`, `18:970`, `18:1076`, `23:895`) | `Workspace Overview`, `Team/Clients/Vendors Directory`, `Personal QR Onboarding`, `Roles & Hierarchy Matrix`, `WS-05 Disassociation & Earlier-of-Two Notice`. |
-| **`05` — Events & Task Management** | `EVT-01`–`03`, `TSK-01`–`04`, `XMD-05` | 0 | **5 Reconstructed** (`17:1162`, `17:1263`, `17:1385`, `17:1479`, `26:748`) | `Create Event Draft`, `Event Overview Hub`, `Task Execution (0–10)`, `Approval Queue`, + **Milestone 04:** `Task Media Comment Thread & Revision History (E08)`. |
-| **`06` — Guest Acquisition, Companion & QR Scanning** | `NAV-04`, `GST-01`–`08`, `SCAN-01`–`05`, `BILL-01` | 0 | **6 Reconstructed** (`18:1184`, `18:1292`, `18:1395`, `18:1490`, `23:923`, `23:953`) | `Guest Acquisition Hub`, `Free Guest Companion`, `High-Contrast Live QR Scanner`, `Event Check-In Wallet`, `Guest Web Reg Form` → `Offline Scan Queue`. |
-| **`07` — Venue Planning & Seating** | `VEN-01`–`07` | 0 | **5 Reconstructed** (`18:1582`, `18:1685`, `18:1771`, `18:1874`, `26:772`) | `2D Floorplan`, `Basic 3D Top View`, `Seat Allocation`, `Creative Gallery`, + **Milestone 04:** `Bulk 4-Column XLSX Validation & Error Review (VEN-04)`. |
-| **`08` — Travel, Stay, Transfers & Itinerary** | `MOB-01`–`10`, `XMD-03` | 0 | **6 Reconstructed** (`19:740`, `19:842`, `19:944`, `19:1044`, `26:796`, `26:820`) | `Master Named Itinerary`, `Travel & Visa`, `Accommodation & Transfers`, `Unified Bulk Ops`, + **Milestone 04:** `6-Month Passport Warning (E28)`, `Transfer Manifest & Conflict Alert (E35)`. |
-| **`09` — Production, Vendors, Inventory & Hospitality** | `OPS-01`–`02`, `INV-01`–`02`, `ART-01`, `HOS-01`–`02` | 0 | **5 Reconstructed** (`21:1089`, `21:1183`, `26:843`, `26:866`, `26:889`) | `Vendor Ops`, `Ops Overview`, + **Milestone 04:** `Inventory Movements & Physical Count (E46)`, `Artist & Speaker Readiness (E47)`, `Hospitality F&B & Dietary Exceptions (E49–E51)`. |
-| **`10` — Governance, Licences, Incidents & Closure** | `LIC-01`, `INC-01`, `FDB-01`, `CLO-01` | 0 | **3 Reconstructed** (`21:1282`, `21:1381`, `23:977`) | `Licences & Incidents`, `Anonymous Surveys & Closure`, `Event Closure Immutable Archive (E60)`. |
-| **`11` — Communication & Media** | `MSG-01`–`08` | 0 | **5 Reconstructed** (`19:1146`, `19:1242`, `19:1338`, `19:1439`, `26:913`) | `Meta WA Embedded Signup`, `Business Email & HTML`, `Campaign Composer`, `Delivery Intelligence`, + **Milestone 04:** `Meta Approved Template Gate & Scheduled Campaign (MSG-04)`. |
-| **`12` — Reports & Intelligence** | `REP-01`–`05` (All 136 Reports incl. `U06`) | 0 | **4 Reconstructed** (`19:1535`, `19:1635`, `26:936`, `26:959`) | `Central Reports Hub (136)`, `Report Detail (E15/E19)`, + **Milestone 04:** `My Reports Hub (U01–U06 incl. U06)`, `Vendor & Publisher Reports (V01–V04 / MP01–MP06)`. |
-| **`13` — Provider Administration** | `NAV-05`, `ADM-01`–`06` | 0 | **3 Desktop Consoles (1440px) Reconstructed** (`21:1053`, `26:983`, `26:1001`) | `Provider Governance Overview`, + **Milestone 04:** `Validation Queue & Dynamic Taxonomy Console`, `Privacy Shield & Audited Exceptional Access Console (P23)`. |
-| **`14` — Ask EV8NT, Notifications & Theme Studio** | `ADM-07`, `ADM-08`, `LBS-R12` | 0 | **4 Reconstructed** (`21:1474`, `21:1552`, `23:1001`, `23:1028`) | `Ask EV8NT`, `Theme Studio Light`, `Theme Studio Control Dark & Glassmorphism` → `Notifications Centre`. |
-| **`15` — Shared States, Accessibility & Motion** | `NAV-06`, `XMD-06` | 0 | **2 Reconstructed** (`21:1655`, `23:1055`) | `5-Layer Permission Gate Safe Fallback`, `Empty, Loading Skeleton, Offline & Error States`. |
+| File 03 Page | Original Approved | Reconstructed (Pending Validation) | Milestone 05 Additions & Component Variants |
+|---|---:|---:|---|
+| **`00` — Design System & Foundations** | Foundations Present | **3 Component Sets (13 Variants)** | Added `EV8NT / Button` (`28:749`, 5 states), `EV8NT / Status Pill` (`28:760`, 5 tones), `EV8NT / Surface Card` (`28:770`, Light/Dark/Critical Opaque). |
+| **`01` — Home & Marketplace Discovery** | **7** | **4** | Added `Marketplace Coverage & Map Discovery` (`28:771`), `Empty Discovery & Broaden Criteria` (`28:796`). |
+| **`02` — Enquiries, Listings & Conversion** | 0 | **8** | Added `Requirement Pause/Complete/Reopen` (`28:820`), `Structured Opportunity Response` (`28:844`). |
+| **`03` — Registration, Billing & Legal** | 0 | **7** | Added `Payment Exception & Refund Audit` (`28:868`), `Legal Version Re-Acceptance Modal` (`28:891`). |
+| **`04` — Workspace, Relationships & Permissions** | 0 | **7** | Added `Bounded Delegation & Scoped Access` (`28:914`), `Hierarchy Cycle Prevention Alert` (`28:937`). |
+| **`05` — Events & Task Management** | 0 | **7** | Added `Task Return Reason & Re-Submission` (`28:956`), `Standalone Non-Event Task Board` (`28:979`). |
+| **`06` — Guest Acquisition, Companion & Scan** | 0 | **8** | Added `Gift Station Redemption & Override` (`28:998`), `Low Event Wallet Non-Blocking Alert (SCAN-05)` (`28:1021`). |
+| **`07` — Venue Planning & Seating** | 0 | **7** | Added `Seat Swap & Blocked Seat Conflict` (`28:1040`), `Production Artwork Version Upload` (`28:1059`). |
+| **`08` — Travel, Stay, Transfers & Itinerary** | 0 | **6** | 6 reconstructed screens (`19:740`–`19:1044`, `26:796`, `26:820`). |
+| **`09` — Production, Vendors, Inventory & HOS** | 0 | **5** | 5 reconstructed screens (`21:1089`, `21:1183`, `26:843`, `26:866`, `26:889`). |
+| **`10` — Governance, Licences, Incidents & Closure** | 0 | **4** | Added `Incident Escalation & Responder Log` (`28:1078`). |
+| **`11` — Communication & Media** | 0 | **6** | Added `Quarantined Media Appeal Flow (ADM-05)` (`28:1097`). |
+| **`12` — Reports & Intelligence** | 0 | **4** | 4 reconstructed screens including `U01–U06 (incl. U06)` (`26:936`). |
+| **`13` — Provider Administration (1440px)** | 0 | **3 Desktop Consoles** | `Governance Overview`, `Validation & Taxonomy`, `Exceptional Access & P23 Audit`. |
+| **`14` — Ask EV8NT, Notifications & Theme Studio** | 0 | **4** | Light + Control Dark Theme Studio, Ask EV8NT, Notifications Centre. |
+| **`15` — Shared States, Accessibility & Motion** | 0 | **2** | 5-Layer Permission Gate + Empty/Loading/Offline/Error States. |

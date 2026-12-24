@@ -6,6 +6,14 @@ import { EventsDbService } from './events-db.service.js';
 export class EventsDbController {
   constructor(@Inject(EventsDbService) private readonly eventsDb: EventsDbService) {}
 
+  @Get('dev/preview-context')
+  getDevPreviewContext() {
+    if (process.env.NODE_ENV === 'production') {
+      return { isDevPreview: false, events: [] };
+    }
+    return this.eventsDb.getDevPreviewContext();
+  }
+
   @Post('events')
   createEvent(
     @Body()

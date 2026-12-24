@@ -75,14 +75,117 @@ export function WorkspacePreview() {
   const [reportOutput, setReportOutput] = useState<Record<string, unknown> | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
 
-  // Live API Health
+  // Live API Health & Real DB Context
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [devCtx, setDevCtx] = useState<{
+    ownerUserId: string | null;
+    workspaceId: string | null;
+    workspaceName: string | null;
+    events: Array<{
+      id: string;
+      name: string;
+      eventType: string;
+      city: string | null;
+      lifecycleStatus: string;
+      tasks: Array<{ id: string; title: string; category: string; progressSteps: number; status: string }>;
+      licences: Array<{ id: string; licenceType: string; status: string }>;
+    }>;
+  } | null>(null);
+  const [newEventName, setNewEventName] = useState('');
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
+
+  const loadPreviewContext = useCallback(async () => {
+    try {
+      const r = await fetch(`${EV8NT_API_BASE}/v1/dev/preview-context`, { cache: 'no-store' });
+      if (r.ok) {
+        setDevCtx(await r.json());
+        setApiOnline(true);
+      } else {
+        setApiOnline(false);
+      }
+    } catch {
+      setApiOnline(false);
+    }
+  }, []);
 
   useEffect(() => {
-    fetch(`${EV8NT_API_BASE}/v1/health`, { cache: 'no-store' })
-      .then((r) => setApiOnline(r.ok))
-      .catch(() => setApiOnline(false));
-  }, []);
+    loadPreviewContext().catch(() => {});
+  }, [loadPreviewContext]);
+
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!devCtx?.workspaceId || !newEventName.trim()) return;
+    setActionMsg('Creating event in PostgreSQL...');
+    try {
+      const r = await fetch(`${EV8NT_API_BASE}/v1/events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          creatorWorkspaceId: devCtx.workspaceId,
+          name: newEventName.trim(),
+          eventType: 'Corporate Conference',
+          startsAt: '2026-12-29T09:00:00Z',
+          endsAt: '2026-12-29T20:00:00Z',
+          city: 'Mumbai',
+          approxPax: 150,
+          isOwnEvent: true,
+        }),
+      });
+      if (!r.ok) throw new Error(`HTTP_${r.status}`);
+      setNewEventName('');
+      setActionMsg('Event created & Event Wallet initialized in PostgreSQL 16!');
+      await loadPreviewContext();
+    } catch (err) {
+      setActionMsg(`Failed to create event: ${String(err)}`);
+    }
+  };
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const firstEvent = devCtx?.events[0];
+    if (!devCtx?.workspaceId || !devCtx?.ownerUserId || !firstEvent || !newTaskTitle.trim()) return;
+    setActionMsg('Saving task to PostgreSQL...');
+    try {
+      const r = await fetch(`${EV8NT_API_BASE}/v1/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspaceId: devCtx.workspaceId,
+          eventId: firstEvent.id,
+          phase: 'pre',
+          category: 'Production',
+          title: newTaskTitle.trim(),
+          assignerUserId: devCtx.ownerUserId,
+          primaryAssigneeUserId: devCtx.ownerUserId,
+          dueAt: '2026-12-28T18:00:00Z',
+        }),
+      });
+      if (!r.ok) throw new Error(`HTTP_${r.status}`);
+      setNewTaskTitle('');
+      setActionMsg('Task persisted in PostgreSQL 16!');
+      await loadPreviewContext();
+    } catch (err) {
+      setActionMsg(`Failed to create task: ${String(err)}`);
+    }
+  };
+
+  const handleApproveTask = async (taskId: string) => {
+    if (!devCtx?.ownerUserId) return;
+    setActionMsg('Recording Original-Assigner Approval (TSK-03)...');
+    try {
+      const r = await fetch(`${EV8NT_API_BASE}/v1/tasks/${taskId}/decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actorUserId: devCtx.ownerUserId, decision: 'approve' }),
+      });
+      if (!r.ok) throw new Error(`HTTP_${r.status}`);
+      setActionMsg('Task approved in PostgreSQL 16!');
+      await loadPreviewContext();
+    } catch (err) {
+      setActionMsg(`Approval failed: ${String(err)}`);
+    }
+  };
 
   const runLiveReport = useCallback(async (id: string) => {
     setReportLoading(true);
@@ -306,12 +409,67 @@ export function WorkspacePreview() {
           </section>
         )}
 
-        {(wsTab === 'events' || wsTab === 'tasks') && (
-          <section style={{ border: `1px solid ${c.divider}`, borderRadius: 14, padding: 18 }}>
-            <h2 style={{ marginTop: 0, fontSize: 20 }}>{wsTab === 'events' ? 'Events, Mobility, Travel, Accommodation & Transfers' : 'Tasks (0–10 Progress), Timestamped Evidence & Original-Assigner Approval'}</h2>
-            <p style={{ color: c.muted, fontSize: 13.5 }}>
-              Backed by live PostgreSQL 16 REST endpoints (`/v1/events`, `/v1/tasks`, `/v1/mobility/*`, `/v1/ops/*`, `/v1/campaigns/*`). All 6-month passport warnings, room/seat concealment rules, mandatory licence copies, and Meta WhatsApp template gates are server-enforced.
-            </p>
+        {wsTab === 'events' && (
+          <section style={{ border: `1px solid ${c.divider}`, borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 style={{ margin: 0, fontSize: 20 }}>Live Workspace Events ({devCtx?.events.length ?? 0} in PostgreSQL 16)</h2>
+            <form onSubmit={handleCreateEvent} style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <input
+                value={newEventName}
+                onChange={(e) => setNewEventName(e.target.value)}
+                placeholder="New Event Name (5-Field Draft Gate · EVT-01)"
+                style={{ flex: 1, minWidth: 240, padding: '10px 12px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }}
+              />
+              <button type="submit" style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '10px 16px', fontWeight: 700, cursor: 'pointer' }}>
+                Create Live Event
+              </button>
+            </form>
+            {actionMsg && <p style={{ margin: 0, fontSize: 12.5, color: c.accent, fontWeight: 600 }}>{actionMsg}</p>}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+              {(devCtx?.events ?? []).map((ev) => (
+                <div key={ev.id} style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 14 }}>
+                  <strong>{ev.name}</strong>
+                  <div style={{ fontSize: 12, color: c.muted, marginTop: 4 }}>{ev.eventType} · {ev.city ?? 'India'} · Status: {ev.lifecycleStatus}</div>
+                  <div style={{ fontSize: 12, color: c.accent, marginTop: 6 }}>Tasks: {ev.tasks.length} · Licences: {ev.licences.length}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {wsTab === 'tasks' && (
+          <section style={{ border: `1px solid ${c.divider}`, borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 style={{ margin: 0, fontSize: 20 }}>Live Tasks, 0–10 Evidence & Original-Assigner Approval (TSK-03)</h2>
+            <form onSubmit={handleCreateTask} style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <input
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                placeholder="Add Operational Task Title (persisted to PostgreSQL 16)"
+                style={{ flex: 1, minWidth: 240, padding: '10px 12px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }}
+              />
+              <button type="submit" style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '10px 16px', fontWeight: 700, cursor: 'pointer' }}>
+                Create Task
+              </button>
+            </form>
+            {actionMsg && <p style={{ margin: 0, fontSize: 12.5, color: c.accent, fontWeight: 600 }}>{actionMsg}</p>}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(devCtx?.events.flatMap((e) => e.tasks) ?? []).map((t) => (
+                <div key={t.id} style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                  <div>
+                    <strong>{t.title}</strong>
+                    <div style={{ fontSize: 12, color: c.muted }}>{t.category} · Progress: {t.progressSteps}/10 · Status: {t.status}</div>
+                  </div>
+                  {t.status !== 'approved' && (
+                    <button
+                      type="button"
+                      onClick={() => handleApproveTask(t.id)}
+                      style={{ background: '#237A57', color: '#FFF', border: 'none', borderRadius: 8, padding: '8px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Approve (Assigner)
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
           </section>
         )}
       </main>

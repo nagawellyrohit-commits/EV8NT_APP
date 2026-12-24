@@ -1,0 +1,158 @@
+/**
+ * EV8NT Native Mobile Typed REST API Client (Expo React Native + TypeScript)
+ */
+export const MOBILE_API_BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
+
+export interface MobileServiceItem {
+  serviceId: string;
+  establishmentId: string;
+  establishmentName: string;
+  slug: string;
+  city: string | null;
+  category: string;
+  title: string;
+  pr01Display: string;
+  minCommercialValueInr: number;
+  pricingBasis: string;
+}
+
+export class Ev8ntMobileApiClient {
+  constructor(private readonly baseUrl = MOBILE_API_BASE) {}
+
+  private async requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
+    });
+    const text = await res.text();
+    const parsed = text ? JSON.parse(text) : {};
+    if (!res.ok) {
+      const err = new Error(parsed?.error?.message ?? parsed?.message ?? `HTTP_${res.status}`) as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = res.status;
+      err.code = parsed?.error?.code;
+      throw err;
+    }
+    return parsed as T;
+  }
+
+  searchMarketplace(params: { q?: string; category?: string; maxBudgetInr?: number }) {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.category) qs.set('category', params.category);
+    if (params.maxBudgetInr) qs.set('maxBudgetInr', String(params.maxBudgetInr));
+    return this.requestJson<MobileServiceItem[]>(`/v1/marketplace/search?${qs.toString()}`);
+  }
+
+  requestOtp(mobileE164: string, purpose: 'login' | 'register' = 'login') {
+    return this.requestJson<{ challengeId: string; expiresAt: string; sandboxOtp?: string }>('/v1/auth/otp/request', {
+      method: 'POST',
+      body: JSON.stringify({ mobileE164, purpose }),
+    });
+  }
+
+  verifyOtp(payload: { challengeId: string; mobileE164: string; otpCode: string; fullName?: string }) {
+    return this.requestJson<{
+      user: { id: string; fullName: string; mobileE164: string };
+      accessToken: string;
+      personalOperationalQr: string;
+    }>('/v1/auth/otp/verify', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  createUpiIntent(payload: {
+    idempotencyKey: string;
+    chargeType: 'PS' | 'PA';
+    beneficiaryUserId: string;
+    payerUserId: string;
+    months?: number;
+  }) {
+    return this.requestJson<{
+      intent: { id: string; amountPaise: number; status: string };
+      qr?: { upiUri: string; expiresAt: string };
+    }>('/v1/billing/upi/intent', { method: 'POST', body: JSON.stringify(payload) });
+  }
+
+  getDevPreviewContext() {
+    return this.requestJson<{
+      ownerUserId: string | null;
+      workspaceId: string | null;
+      workspaceName: string | null;
+      events: Array<{
+        id: string;
+        name: string;
+        eventType: string;
+        city: string | null;
+        tasks: Array<{ id: string; title: string; progressSteps: number; status: string }>;
+      }>;
+    }>('/v1/dev/preview-context');
+  }
+
+  createTask(payload: {
+    workspaceId: string;
+    eventId: string;
+    phase: 'pre' | 'during' | 'post';
+    category: string;
+    title: string;
+    assignerUserId: string;
+    primaryAssigneeUserId: string;
+    dueAt: string;
+  }) {
+    return this.requestJson<{ id: string; title: string; status: string }>('/v1/tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateTaskProgress(
+    taskId: string,
+    payload: {
+      actorUserId: string;
+      progressSteps: number;
+      mediaEvidence?: { mediaAssetId: string; description?: string; realCapturedAt: string };
+    },
+  ) {
+    return this.requestJson<{ id: string; status: string; progressSteps: number }>(`/v1/tasks/${taskId}/progress`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  approveTask(taskId: string, actorUserId: string) {
+    return this.requestJson<{ id: string; status: string }>(`/v1/tasks/${taskId}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ actorUserId, decision: 'approve' }),
+    });
+  }
+
+  syncOfflineScans(
+    eventId: string,
+    scans: Array<{
+      clientTxId: string;
+      eventRegistrationId: string;
+      scannerUserId: string;
+      gateLabel: string;
+      scanMode: 'entry' | 'exit' | 'reentry' | 'activity';
+      activityId?: string;
+      scannedAt: string;
+    }>,
+  ) {
+    return this.requestJson<{ inserted: number; duplicatesIgnored: number; distinctCount: number }>(
+      `/v1/events/${encodeURIComponent(eventId)}/scans/sync`,
+      { method: 'POST', body: JSON.stringify({ scans }) },
+    );
+  }
+
+  executeCanonicalReport(reportId: string, qs = '') {
+    return this.requestJson<{
+      reportId: string;
+      title: string;
+      truthState: string;
+      metrics: Record<string, unknown>;
+    }>(`/v1/reports/${encodeURIComponent(reportId)}/execute${qs ? `?${qs}` : ''}`);
+  }
+}

@@ -9,6 +9,7 @@
     "incremental": true,
     "baseUrl": ".",
     "paths": {
+      "react": ["./node_modules/@types/react/index.d.ts"],
       "@ev8nt/contracts": ["../../packages/contracts/src/index.ts"],
       "@ev8nt/design-tokens": ["../../packages/design-tokens/src/index.ts"],
       "@ev8nt/report-specs": ["../../packages/report-specs/src/index.ts"]

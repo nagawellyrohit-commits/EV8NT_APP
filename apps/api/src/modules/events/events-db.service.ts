@@ -13,6 +13,25 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 export class EventsDbService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
+  async getDevPreviewContext() {
+    const owner = await this.prisma.user.findUnique({ where: { mobileE164: '+919820000002' } });
+    const ws = owner ? await this.prisma.workspace.findFirst({ where: { ownerUserId: owner.id } }) : null;
+    const events = ws
+      ? await this.prisma.event.findMany({
+          where: { creatorWorkspaceId: ws.id },
+          include: { wallet: true, tasks: { orderBy: { createdAt: 'desc' } }, licences: true },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
+    return {
+      isDevPreview: true,
+      ownerUserId: owner?.id ?? null,
+      workspaceId: ws?.id ?? null,
+      workspaceName: ws?.name ?? null,
+      events,
+    };
+  }
+
   async createEventWithWallet(params: {
     creatorWorkspaceId: string;
     name: string;

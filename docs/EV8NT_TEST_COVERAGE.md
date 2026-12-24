@@ -1,11 +1,11 @@
 # EV8NT — Comprehensive Test Coverage & Verification Matrix (Stage 07)
 
 > **Coverage Mandate (§15 & §20):** Every one of the **123 user journeys**, **260 conditional branches**, **136 canonical reports (including `U06`)**, and ported legacy venue algorithms MUST have automated verification before production launch approval.
-> **Last Executed Run (24 Dec 2026):** **34 / 34 automated tests passing across 11 test suites** (0 failures, 0 skipped, 8/8 TypeScript workspace typechecks passing, 2/2 Next.js production `next build` bundles passing).
+> **Last Executed Run (24 Dec 2026):** **37 / 37 automated tests passing across 12 test suites** (0 failures, 0 skipped, 8/8 TypeScript workspace typechecks passing including Expo SDK 52 React Native mobile app, 2/2 Next.js production `next build` bundles passing, 11/11 live HTTP preview endpoints returning 200 OK).
 
 ---
 
-## 01. Verified Executed Test Suites (Milestone 04 Baseline)
+## 01. Verified Executed Test Suites (Milestone 05 Baseline)
 
 | Workspace / Suite File | Test Count | Execution Environment | Verified Coverage |
 |---|---:|---|---|
@@ -13,13 +13,14 @@
 | `packages/report-specs/src/report-specs.test.ts` | 2 / 2 Passed | Vitest | Exact 136 canonical reports (incl. `U06`) & 37 contextual hubs registry integrity. |
 | `packages/venue-engine/src/venue-engine.test.ts` | 3 / 3 Passed | Vitest | Ported 2D geometry, unit conversion, stage clearances, cabaret/sofa/theatre generation, collision rejection, seat swap, 4-col XLSX validation, Basic 3D Top View projection. |
 | `packages/contracts/src/contracts.test.ts` | 12 / 12 Passed | Vitest | PS ₹4,248, PA ₹177/mo, 50-free + ₹10 guest billing, WS-05 earlier-of-two disassociation, 5-layer Permission Gate + `SCAN-05` continuity, bounded delegation, PR01 formatting, GST-07 seat concealment, SCAN-03 gift gating, MOB-04 6m passport warning, LIC-01 obtained copy, TSK-03 assigner approval. |
-| `apps/mobile/src/shell.test.ts` | 2 / 2 Passed | Vitest | DEC-01 domain switcher (`My Workspace` ↔ `Marketplace`), Theme Studio opaque `qr-scanner` override, local offline entry dedupe, idempotent HTTP queue flush. |
+| `apps/mobile/src/shell.test.ts` | 3 / 3 Passed | Vitest | DEC-01 domain switcher, Theme Studio opaque `qr-scanner` override, local offline entry dedupe, idempotent HTTP queue flush, strict 4-scope QR parser (`U_OP`/`B_PUB`/`E_GST`/`E_ACT`), timestamped task media capture. |
 | `apps/api/src/api-foundation.test.ts` | 5 / 5 Passed | Vitest | Public Home zero-login/zero-ratings, Visitor masking, LBS-R04 451 gate, 136-report catalogue, Master Admin bootstrap, ADM-05 quarantine moderation. |
 | `apps/api/src/modules/events-scanning.test.ts` | 2 / 2 Passed | Vitest | Event 5-field draft, task 0–10/approval, offline scan sync & ₹10 wallet calculation. |
 | `apps/api/src/modules/mobility/mobility.test.ts` | 2 / 2 Passed | Vitest | Named Activity itinerary, 6-month passport warning, room concealment, unified bulk ops. |
-| `apps/api/src/live-postgres.integration.test.ts` | 2 / 2 Passed | **Live PostgreSQL 16.16 TCP (`127.0.0.1:55439`) + Prisma** | Real SQL OTP dedupe, HTTP 451 consent gate, idempotent UPI webhook + balanced double-entry ledger + invoice, PA-requires-PS, PS reassignment preserving exact expiry, PR01 search, Visitor masking, cross-workspace isolation, concurrent 53-guest scan sync & ₹30 billing, gift gating, Guest Companion seat/room concealment, mandatory licence copy, anonymous survey decoupling. |
-| `apps/api/src/http-api.integration.test.ts` | 1 / 1 Passed | **Live NestJS HTTP (`Supertest`) + PostgreSQL 16.16 (`127.0.0.1:55441`)** | End-to-end REST HTTP execution across Auth, Legal `451`, Forged Webhook `401` + Valid Settlement `201`, Personal QR Onboarding + Hierarchy Cycle Rejection `400`, Tasks + Self-Approval `403` + Assigner Approval `201`, Venue 2D/3D, Quarantined Media Rejection `403`, WhatsApp Channel, Grounded Read-Only Ask EV8NT, Provider Audited Exceptional Access, Event Closure Archive. |
-| `apps/api/src/all-136-reports-and-ops.integration.test.ts` | 1 / 1 Passed | **Live NestJS HTTP (`Supertest`) + PostgreSQL 16.16 (`127.0.0.1:55443`)** | Exercises Mobility (Bulk Guests, Named Activities, Travel, 6-Month Passport Warning `MOB-04`, Accommodation Room Concealment, Transfer Capacity Conflict), Extended Ops (Vendor External Docs, Inventory Movements, Artists, Hospitality F&B), Campaigns (Meta Template Gate `403` + Approved Dynamic Dispatch), Incidents (`U06`), and executes **ALL 136 / 136 canonical SQL reports (`P01–P30`, `M01–M12`, `MP01–MP06`, `W01–W12`, `E01–E60`, `V01–V04`, `U01–U06`, `G01–G06`)** verifying exact calculated outputs with zero unbound IDs. |
+| `apps/api/src/live-postgres.integration.test.ts` | 2 / 2 Passed | **Live PostgreSQL 16.16 (`127.0.0.1:55439`)** | OTP dedupe, HTTP 451 consent gate, idempotent UPI webhook + balanced double-entry ledger, PA-requires-PS, PS reassignment, PR01 search, Visitor masking, cross-workspace isolation, concurrent 53-guest scan sync & ₹30 billing, gift gating, seat/room concealment, licence copy, anonymous survey decoupling. |
+| `apps/api/src/http-api.integration.test.ts` | 1 / 1 Passed | **Live NestJS HTTP + PostgreSQL 16.16 (`127.0.0.1:55441`)** | Full 6-domain REST HTTP journey including forged webhook 401, tampered QR 403, hierarchy cycle 400, assigner-only approval, quarantined media 403, WhatsApp channel, Ask EV8NT, Provider Exceptional Access, Event Closure. |
+| `apps/api/src/all-136-reports-and-ops.integration.test.ts` | 1 / 1 Passed | **Live NestJS HTTP + PostgreSQL 16.16 (`127.0.0.1:55443`)** | Mobility, Extended Ops, Campaigns (Meta template 403 gate), and **ALL 136 / 136 canonical reports (incl. `U06`)** verified against controlled relational fixtures. |
+| `apps/api/src/report-verification-and-security.test.ts` | 2 / 2 Passed | **Live NestJS HTTP + PostgreSQL 16.16 (`127.0.0.1:55445`)** | Empty-database zero-crash/zero-NaN verification of **ALL 136 / 136 canonical reports**, 5-way concurrent UPI webhook race (strictly 1 invoice + balanced ledger), cross-workspace Event 404, Ask EV8NT cross-tenant 403, Provider Privacy Shield 403, and single-response anonymous survey shield (`E56`). |
 
 ---
 
