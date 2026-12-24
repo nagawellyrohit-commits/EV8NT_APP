@@ -1,4 +1,4 @@
-import { Body, Controller, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, Post } from '@nestjs/common';
 import { AuthDbService } from './auth-db.service.js';
 
 @Controller('v1/auth')
@@ -15,5 +15,20 @@ export class AuthController {
   @Post('otp/verify')
   verifyOtp(@Body() body: { challengeId: string; mobileE164: string; otpCode: string; fullName?: string }) {
     return this.authDb.verifyOtpAndIssueSession(body);
+  }
+
+  @Get('me')
+  getMe(@Headers('authorization') authHeader?: string) {
+    return this.authDb.getProfileByAccessToken(authHeader);
+  }
+
+  @Post('refresh')
+  refresh(@Body() body: { refreshToken: string }) {
+    return this.authDb.refreshSession(body.refreshToken);
+  }
+
+  @Post('logout')
+  logout(@Body() body: { sessionId: string }) {
+    return this.authDb.logoutSession(body.sessionId);
   }
 }

@@ -177,4 +177,88 @@ export class ProviderDbService {
     }
     return matched;
   }
+
+  async getGovernanceSnapshot() {
+    const [
+      masterAdmin,
+      commercialConfigs,
+      verifications,
+      taxonomy,
+      supportTickets,
+      moderationQueue,
+      exceptionalGrants,
+      auditLogs,
+    ] = await Promise.all([
+      this.prisma.providerAdmin.findFirst({ where: { isMaster: true }, include: { user: true } }),
+      this.prisma.commercialConfig.findMany({ orderBy: { effectiveFrom: 'desc' }, take: 25 }),
+      this.prisma.verificationCase.findMany({
+        include: { establishment: true },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.taxonomyCategory.findMany({ orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+      this.prisma.supportTicket.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
+      this.prisma.mediaAsset.findMany({
+        where: { moderationStatus: { in: ['pending', 'quarantined'] } },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.exceptionalAccessGrant.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
+      this.prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
+    ]);
+
+    return {
+      masterAdmin: masterAdmin ? { id: masterAdmin.id, userId: masterAdmin.userId, fullName: masterAdmin.user.fullName } : null,
+      commercialConfigs,
+      verifications,
+      taxonomy,
+      supportTickets,
+      moderationQueue,
+      exceptionalGrants,
+      auditLogs,
+    };
+  }
+
+  createSupportTicket(params: {
+    reporterUserId: string;
+    category: 'billing_dispute' | 'moderation_appeal' | 'account' | 'technical';
+    referenceId?: string;
+    summary: string;
+  }) {
+    return this.prisma.supportTicket.create({
+      data: {
+        reporterUserId: params.reporterUserId,
+        category: params.category,
+        referenceId: params.referenceId ?? null,
+        summary: params.summary.trim(),
+        status: 'open',
+      },
+    });
+  }
+
+  async resolveSupportTicket(actorUserId: string, ticketId: string, status: 'assigned' | 'resolved' | 'closed') {
+    await this.assertProviderAdmin(actorUserId);
+    return this.prisma.supportTicket.update({ where: { id: ticketId }, data: { status } });
+  }
+
+  async decideMediaModeration(actorUserId: string, assetId: string, decision: 'cleared' | 'quarantined' | 'rejected') {
+    const admin = await this.assertProviderAdmin(actorUserId);
+    const updated = await this.prisma.mediaAsset.update({
+      where: { id: assetId },
+      data: {
+        moderationStatus: decision,
+        visibility: decision === 'cleared' ? 'public' : 'private',
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        actorUserId: admin.userId,
+        domain: 'moderation',
+        action: `MEDIA_${decision.toUpperCase()}`,
+        entityType: 'MediaAsset',
+        entityId: assetId,
+      },
+    });
+    return updated;
+  }
 }

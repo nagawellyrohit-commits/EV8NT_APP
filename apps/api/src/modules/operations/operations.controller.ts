@@ -1,9 +1,65 @@
-import { BadRequestException, Body, Controller, Get, Headers, Inject, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Inject, Param, Patch, Post } from '@nestjs/common';
 import { OperationsDbService } from './operations-db.service.js';
 
 @Controller('v1')
 export class OperationsController {
   constructor(@Inject(OperationsDbService) private readonly opsDb: OperationsDbService) {}
+
+  @Get('events/:eventId/guests')
+  listEventGuests(@Param('eventId') eventId: string) {
+    return this.opsDb.listEventGuests(eventId);
+  }
+
+  @Post('events/:eventId/guests')
+  registerGuest(
+    @Param('eventId') eventId: string,
+    @Body()
+    body: {
+      workspaceId: string;
+      firstName: string;
+      lastName: string;
+      mobileE164: string;
+      email?: string;
+      guestCategory?: string;
+    },
+  ) {
+    return this.opsDb.registerSingleGuest({ eventId, ...body });
+  }
+
+  @Post('companion/:token/rsvp')
+  recordRsvp(@Param('token') token: string, @Body() body: { rsvpStatus: 'accepted' | 'declined' | 'tentative' }) {
+    return this.opsDb.recordGuestRsvpByToken(token, body.rsvpStatus);
+  }
+
+  @Patch('events/:eventId/registrations/:regId/seat-disclosure')
+  toggleSeatDisclosure(@Param('eventId') eventId: string, @Param('regId') regId: string, @Body() body: { reveal: boolean }) {
+    return this.opsDb.toggleSeatDisclosure(eventId, regId, body.reveal);
+  }
+
+  @Patch('events/:eventId/registrations/:regId/room-disclosure')
+  toggleRoomDisclosure(@Param('eventId') eventId: string, @Param('regId') regId: string, @Body() body: { reveal: boolean }) {
+    return this.opsDb.toggleRoomDisclosure(eventId, regId, body.reveal);
+  }
+
+  @Post('events/:eventId/surveys')
+  createSurvey(
+    @Param('eventId') eventId: string,
+    @Body()
+    body: {
+      workspaceId: string;
+      title: string;
+      isAnonymous?: boolean;
+      questions?: Array<{ id: string; prompt: string; type: 'rating' | 'text' | 'choice' }>;
+      status?: 'draft' | 'published' | 'closed';
+    },
+  ) {
+    return this.opsDb.createSurvey({ eventId, ...body });
+  }
+
+  @Get('events/:eventId/governance')
+  getEventGovernance(@Param('eventId') eventId: string) {
+    return this.opsDb.getEventGovernanceSummary(eventId);
+  }
 
   @Get('events/:eventId')
   getWorkspaceScopedEvent(

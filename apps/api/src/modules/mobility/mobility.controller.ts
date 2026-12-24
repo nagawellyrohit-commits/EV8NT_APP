@@ -1,9 +1,14 @@
-import { Body, Controller, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Post } from '@nestjs/common';
 import { MobilityDbService } from './mobility-db.service.js';
 
 @Controller('v1/mobility')
 export class MobilityController {
   constructor(@Inject(MobilityDbService) private readonly mobilityDb: MobilityDbService) {}
+
+  @Get('events/:eventId')
+  getEventMobility(@Param('eventId') eventId: string) {
+    return this.mobilityDb.getEventMobilitySummary(eventId);
+  }
 
   @Post('events/:eventId/activities')
   createActivity(

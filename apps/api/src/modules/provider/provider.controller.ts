@@ -1,9 +1,43 @@
-import { Body, Controller, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post } from '@nestjs/common';
 import { ProviderDbService } from './provider-db.service.js';
 
 @Controller('v1/provider')
 export class ProviderController {
   constructor(@Inject(ProviderDbService) private readonly providerDb: ProviderDbService) {}
+
+  @Get('overview')
+  getGovernanceOverview() {
+    return this.providerDb.getGovernanceSnapshot();
+  }
+
+  @Post('support-tickets')
+  createSupportTicket(
+    @Body()
+    body: {
+      reporterUserId: string;
+      category: 'billing_dispute' | 'moderation_appeal' | 'account' | 'technical';
+      referenceId?: string;
+      summary: string;
+    },
+  ) {
+    return this.providerDb.createSupportTicket(body);
+  }
+
+  @Patch('support-tickets/:ticketId')
+  resolveSupportTicket(
+    @Param('ticketId') ticketId: string,
+    @Body() body: { actorUserId: string; status: 'assigned' | 'resolved' | 'closed' },
+  ) {
+    return this.providerDb.resolveSupportTicket(body.actorUserId, ticketId, body.status);
+  }
+
+  @Patch('media/:assetId/decision')
+  decideMediaModeration(
+    @Param('assetId') assetId: string,
+    @Body() body: { actorUserId: string; decision: 'cleared' | 'quarantined' | 'rejected' },
+  ) {
+    return this.providerDb.decideMediaModeration(body.actorUserId, assetId, body.decision);
+  }
 
   @Post('commercial-config')
   upsertCommercialConfig(

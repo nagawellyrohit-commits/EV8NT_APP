@@ -1,9 +1,14 @@
-import { Body, Controller, Inject, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post } from '@nestjs/common';
 import { CampaignsDbService } from './campaigns-db.service.js';
 
 @Controller('v1/campaigns')
 export class CampaignsController {
   constructor(@Inject(CampaignsDbService) private readonly campaignsDb: CampaignsDbService) {}
+
+  @Get('workspace/:workspaceId')
+  listWorkspaceCampaigns(@Param('workspaceId') workspaceId: string) {
+    return this.campaignsDb.listWorkspaceCampaignsAndTemplates(workspaceId);
+  }
 
   @Post('templates')
   createTemplate(

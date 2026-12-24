@@ -1,24 +1,59 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
+import { Ev8ntMobileApiClient } from '../services/api-client';
 
-export function CampaignsAndChatScreen(props: { theme: ResolvedTheme }) {
+export function CampaignsAndChatScreen(props: { theme: ResolvedTheme; workspaceId?: string; eventId?: string; senderUserId?: string }) {
   const { colors: c } = props.theme;
+  const api = new Ev8ntMobileApiClient();
   const [templateApproved, setTemplateApproved] = useState(true);
   const [chatText, setChatText] = useState('');
   const [messages, setMessages] = useState<string[]>(['Stage rigging approved, doors open 08:30.']);
+  const [campaignsCount, setCampaignsCount] = useState<number>(0);
   const [campaignNotice, setCampaignNotice] = useState('');
 
-  const sendChat = () => {
+  useEffect(() => {
+    if (props.eventId) {
+      api
+        .listChatThreads('event', props.eventId)
+        .then((threads) => {
+          const all = threads.flatMap((t) => t.messages.map((m) => m.bodyText));
+          if (all.length > 0) setMessages(all.reverse());
+        })
+        .catch(() => {});
+    }
+    if (props.workspaceId) {
+      api
+        .listWorkspaceCampaigns(props.workspaceId)
+        .then((d) => setCampaignsCount(d.campaigns.length))
+        .catch(() => {});
+    }
+  }, [props.eventId, props.workspaceId]);
+
+  const sendChat = async () => {
     if (!chatText.trim()) return;
-    setMessages((prev) => [...prev, chatText.trim()]);
+    const text = chatText.trim();
+    setMessages((prev) => [...prev, text]);
     setChatText('');
+    if (props.eventId && props.senderUserId) {
+      try {
+        await api.postChatMessage({
+          contextType: 'event',
+          contextId: props.eventId,
+          senderUserId: props.senderUserId,
+          workspaceId: props.workspaceId,
+          bodyText: text,
+        });
+      } catch {
+        // Retain optimistic message with offline notice
+      }
+    }
   };
 
   const dispatchWa = () => {
     setCampaignNotice(
       templateApproved
-        ? 'Dispatched via independent Meta WABA channel (direct third-party billing, dynamic Guest Companion links injected).'
+        ? `Ready for Meta WABA dispatch (${campaignsCount} prior campaigns synced from PostgreSQL · direct third-party billing).`
         : 'HTTP 403 Blocked (MSG-04): Meta-approved WhatsApp template required for bulk campaigns.',
     );
   };

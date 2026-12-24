@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
 import type { MobileShellController } from '../shell';
 import { parseEv8ntQrCode } from '../services/device-services';
@@ -8,7 +9,7 @@ import { Ev8ntMobileApiClient } from '../services/api-client';
 /**
  * Native High-Contrast Live QR Scanner Screen (SCAN-01..05):
  * Enforces opaque critical surface override regardless of Theme Studio treatment.
- * Uses expo-camera on native Android/iOS devices with local offline queue dedupe & idempotent batch sync.
+ * Uses real expo-camera CameraView on Android/iOS with local offline queue dedupe & idempotent batch sync.
  */
 export function LiveQrScannerScreen(props: {
   theme: ResolvedTheme;
@@ -16,6 +17,8 @@ export function LiveQrScannerScreen(props: {
   eventId: string;
   scannerUserId: string;
 }) {
+  const [permission, requestPermission] = useCameraPermissions();
+  const [cameraActive, setCameraActive] = useState(false);
   const [scanMode, setScanMode] = useState<'entry' | 'gift' | 'activity'>('entry');
   const [qrInput, setQrInput] = useState('E_GST:reg-demo-001');
   const [pendingCount, setPendingCount] = useState(props.shell.getPendingOfflineCount());
@@ -87,8 +90,39 @@ export function LiveQrScannerScreen(props: {
       </View>
 
       <View style={styles.viewfinder}>
-        <Text style={styles.viewfinderText}>expo-camera Native Viewfinder Ready (iOS / Android)</Text>
-        <Text style={styles.viewfinderSub}>SCAN-05 Continuity: Never stops on low wallet balance</Text>
+        {cameraActive && permission?.granted ? (
+          <CameraView
+            style={StyleSheet.absoluteFillObject}
+            facing="back"
+            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+            onBarcodeScanned={({ data }) => {
+              if (data) {
+                setCameraActive(false);
+                setQrInput(data);
+                handleDecodedQr(data);
+              }
+            }}
+          />
+        ) : (
+          <>
+            <Text style={styles.viewfinderText}>expo-camera Native Viewfinder (Android / iOS)</Text>
+            <Text style={styles.viewfinderSub}>SCAN-05 Continuity: Never stops on low wallet balance</Text>
+            <Pressable
+              style={[styles.primaryBtn, { marginTop: 10, paddingHorizontal: 16, paddingVertical: 8 }]}
+              onPress={async () => {
+                if (!permission?.granted) {
+                  const res = await requestPermission();
+                  if (res.granted) setCameraActive(true);
+                  else setFeedback('Camera permission denied — use manual QR fallback below.');
+                } else {
+                  setCameraActive(true);
+                }
+              }}
+            >
+              <Text style={styles.btnText}>Open Live Hardware QR Camera</Text>
+            </Pressable>
+          </>
+        )}
       </View>
 
       <TextInput

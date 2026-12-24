@@ -11,6 +11,16 @@ import { LegalBillingDbService } from './legal-billing-db.service.js';
 export class LegalBillingController {
   constructor(@Inject(LegalBillingDbService) private readonly legalBillingDb: LegalBillingDbService) {}
 
+  @Get('legal/active')
+  getActiveLegalDocuments() {
+    return this.legalBillingDb.getActiveLegalDocuments();
+  }
+
+  @Get('legal/check/:userId')
+  checkUserLegalStatus(@Param('userId') userId: string) {
+    return this.legalBillingDb.verifyCurrentRequiredConsents(userId);
+  }
+
   @Post('legal/versions')
   publishLegalVersion(
     @Body()

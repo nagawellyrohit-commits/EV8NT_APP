@@ -219,4 +219,113 @@ export class OperationsDbService {
   generateCompanionToken(): string {
     return randomBytes(18).toString('base64url');
   }
+
+  /** List all Event Registrations with guest identity, RSVP, check-in & disclosure state */
+  listEventGuests(eventId: string) {
+    return this.prisma.eventRegistration.findMany({
+      where: { eventId },
+      include: { guest: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /** Single Guest Registration + Persistent Guest Companion Token (GST-01..03) */
+  async registerSingleGuest(params: {
+    workspaceId: string;
+    eventId: string;
+    firstName: string;
+    lastName: string;
+    mobileE164: string;
+    email?: string;
+    guestCategory?: string;
+  }) {
+    const mob = params.mobileE164.replace(/\s+/g, '');
+    if (!params.firstName.trim() || !/^\+\d{10,15}$/.test(mob)) {
+      throw new BadRequestException('INVALID_GUEST_NAME_OR_MOBILE');
+    }
+    const guest = await this.prisma.guest.upsert({
+      where: { ownerWorkspaceId_mobileE164: { ownerWorkspaceId: params.workspaceId, mobileE164: mob } },
+      update: { firstName: params.firstName.trim(), lastName: params.lastName.trim(), email: params.email ?? null },
+      create: {
+        ownerWorkspaceId: params.workspaceId,
+        firstName: params.firstName.trim(),
+        lastName: params.lastName.trim(),
+        mobileE164: mob,
+        email: params.email ?? null,
+        guestCategory: params.guestCategory ?? 'General',
+        recordStage: 'registered',
+      },
+    });
+    const registration = await this.prisma.eventRegistration.upsert({
+      where: { eventId_guestId: { eventId: params.eventId, guestId: guest.id } },
+      update: { registrationStatus: 'complete' },
+      create: {
+        eventId: params.eventId,
+        guestId: guest.id,
+        companionToken: this.generateCompanionToken(),
+        rsvpStatus: 'pending',
+        registrationStatus: 'complete',
+      },
+      include: { guest: true },
+    });
+    return registration;
+  }
+
+  /** Zero-install Guest RSVP update via persistent companion token (GST-04) */
+  async recordGuestRsvpByToken(token: string, rsvpStatus: 'accepted' | 'declined' | 'tentative') {
+    const reg = await this.prisma.eventRegistration.findUnique({ where: { companionToken: token } });
+    if (!reg) throw new NotFoundException('INVALID_COMPANION_TOKEN');
+    return this.prisma.eventRegistration.update({
+      where: { id: reg.id },
+      data: { rsvpStatus },
+    });
+  }
+
+  /** Host-controlled Seat & Room disclosure toggles (GST-07 / MOB-06) */
+  toggleSeatDisclosure(eventId: string, regId: string, reveal: boolean) {
+    return this.prisma.eventRegistration.updateMany({
+      where: { id: regId, eventId },
+      data: { seatRevealedAt: reveal ? new Date() : null },
+    });
+  }
+
+  toggleRoomDisclosure(eventId: string, regId: string, reveal: boolean) {
+    return this.prisma.eventRegistration.updateMany({
+      where: { id: regId, eventId },
+      data: { roomDisclosedAt: reveal ? new Date() : null },
+    });
+  }
+
+  /** Create / Publish anonymous or identified survey (FDB-01 / E56) */
+  createSurvey(params: {
+    workspaceId: string;
+    eventId?: string;
+    title: string;
+    isAnonymous?: boolean;
+    questions?: Array<{ id: string; prompt: string; type: 'rating' | 'text' | 'choice' }>;
+    status?: 'draft' | 'published' | 'closed';
+  }) {
+    return this.prisma.survey.create({
+      data: {
+        workspaceId: params.workspaceId,
+        eventId: params.eventId ?? null,
+        title: params.title.trim(),
+        isAnonymous: params.isAnonymous ?? true,
+        questionsJson: params.questions ?? [{ id: 'q1', prompt: 'Overall event experience', type: 'rating' }],
+        status: params.status ?? 'published',
+      },
+    });
+  }
+
+  /** Event governance snapshot: licences, incidents, surveys (count only if anonymous), closure archive */
+  async getEventGovernanceSummary(eventId: string) {
+    const [licences, incidents, surveys, closure, scans] = await Promise.all([
+      this.prisma.eventLicence.findMany({ where: { eventId }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.incident.findMany({ where: { eventId }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.survey.findMany({ where: { eventId }, include: { _count: { select: { responses: true } } }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.eventClosure.findUnique({ where: { eventId } }),
+      this.prisma.scanTransaction.count({ where: { eventId, scanMode: 'entry', isFirstDistinct: true } }),
+    ]);
+    return { licences, incidents, surveys, closure, distinctMainCheckins: scans };
+  }
 }

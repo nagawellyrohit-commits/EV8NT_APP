@@ -3,12 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { EV8NT_PALETTES, EV8NT_STATUS_TOKENS } from '@ev8nt/design-tokens';
-import { fetchGuestCompanion, type GuestCompanionPayload } from '../../../lib/api';
+import { EV8NT_API_BASE, fetchGuestCompanion, type GuestCompanionPayload } from '../../../lib/api';
 
 /**
- * Zero-Install Persistent Guest Companion (NAV-04 / GST-07):
+ * Zero-Install Persistent Guest Companion (NAV-04 / GST-04 / GST-07):
  * - Accessible via unique persistent URL without app installation or mandatory login.
  * - Critical QR surface strictly enforces opaque high-contrast styling (never translucent).
+ * - Interactive live RSVP backed by PostgreSQL 16.
  * - Strictly honors host-controlled Seat & Room concealment until check-in + release.
  */
 export default function GuestCompanionPage() {
@@ -19,6 +20,8 @@ export default function GuestCompanionPage() {
   const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [data, setData] = useState<GuestCompanionPayload | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [rsvpMsg, setRsvpMsg] = useState<string>('');
+  const [rsvpBusy, setRsvpBusy] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -39,6 +42,26 @@ export default function GuestCompanionPage() {
       active = false;
     };
   }, [token]);
+
+  const handleRsvp = async (rsvpStatus: 'accepted' | 'declined' | 'tentative') => {
+    if (!token) return;
+    setRsvpBusy(true);
+    setRsvpMsg('');
+    try {
+      const res = await fetch(`${EV8NT_API_BASE}/v1/companion/${encodeURIComponent(token)}/rsvp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ rsvpStatus }),
+      });
+      if (!res.ok) throw new Error(`HTTP_${res.status}`);
+      setData((prev) => (prev ? { ...prev, rsvpStatus } : prev));
+      setRsvpMsg(`RSVP updated to ${rsvpStatus.toUpperCase()} in PostgreSQL.`);
+    } catch {
+      setRsvpMsg('Could not update RSVP right now. Please retry.');
+    } finally {
+      setRsvpBusy(false);
+    }
+  };
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: theme.canvas, color: theme.text }}>
@@ -73,9 +96,43 @@ export default function GuestCompanionPage() {
               <p style={{ margin: 0, fontSize: 14, color: theme.muted }}>{data.eventName}</p>
             </section>
 
+            {/* Interactive RSVP Confirmation (GST-04) */}
+            <section style={{ border: `1px solid ${theme.divider}`, borderRadius: 14, padding: 18 }}>
+              <strong style={{ display: 'block', fontSize: 14, marginBottom: 10 }}>Confirm Your Attendance (RSVP)</strong>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {(
+                  [
+                    ['accepted', 'Attending'],
+                    ['tentative', 'Tentative'],
+                    ['declined', 'Decline'],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    disabled={rsvpBusy}
+                    onClick={() => handleRsvp(val)}
+                    style={{
+                      flex: 1,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      border: `1px solid ${data.rsvpStatus === val ? theme.accent : theme.divider}`,
+                      background: data.rsvpStatus === val ? theme.accent : '#FFFFFF',
+                      color: data.rsvpStatus === val ? '#FFFFFF' : theme.text,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {rsvpMsg && <p style={{ margin: '10px 0 0', fontSize: 12.5, color: theme.accent, fontWeight: 600 }}>{rsvpMsg}</p>}
+            </section>
+
             {/* Critical QR Surface: Strictly Opaque Pure White Background for Reliable Camera Scanning */}
             <section style={{ backgroundColor: '#FFFFFF', color: '#111111', border: `2px solid ${theme.header}`, borderRadius: 14, padding: 20, textAlign: 'center' }}>
-              <strong style={{ display: 'block', fontSize: 14, marginBottom: 8 }}>Gate Entry & Named Activity QR Credential</strong>
+              <strong style={{ display: 'block', fontSize: 14, marginBottom: 8 }}>Gate Entry &amp; Named Activity QR Credential</strong>
               <div style={{ fontFamily: 'monospace', fontSize: 12, background: '#F7F5F6', padding: '14px 10px', borderRadius: 8, wordBreak: 'break-all' }}>
                 EV8NT-GUEST-TOKEN::{token}
               </div>

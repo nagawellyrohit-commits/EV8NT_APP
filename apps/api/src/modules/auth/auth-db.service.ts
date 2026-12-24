@@ -127,4 +127,74 @@ export class AuthDbService {
     const sig = createHmac('sha256', this.qrSecret).update(body).digest('base64url').slice(0, 22);
     return `ev8nt://u/${Buffer.from(`${body}:${sig}`).toString('base64url')}`;
   }
+
+  /** Verifies HMAC-signed access token and checks live session revocation state */
+  async getProfileByAccessToken(authHeader?: string) {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      throw new UnauthorizedException('MISSING_BEARER_TOKEN');
+    }
+    const token = authHeader.slice('Bearer '.length).trim();
+    const [payloadB64, providedSig] = token.split('.');
+    if (!payloadB64 || !providedSig) {
+      throw new UnauthorizedException('MALFORMED_ACCESS_TOKEN');
+    }
+    const expectedSig = createHmac('sha256', this.jwtSecret).update(payloadB64).digest('base64url');
+    if (expectedSig !== providedSig) {
+      throw new UnauthorizedException('INVALID_ACCESS_TOKEN_SIGNATURE');
+    }
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      sub: string;
+      sid: string;
+      exp: number;
+    };
+    if (payload.exp < Date.now()) {
+      throw new UnauthorizedException('ACCESS_TOKEN_EXPIRED');
+    }
+    const session = await this.prisma.session.findUnique({
+      where: { id: payload.sid },
+      include: { user: true },
+    });
+    if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) {
+      throw new UnauthorizedException('SESSION_REVOKED_OR_EXPIRED');
+    }
+    const activePs = await this.prisma.primarySubscription.findFirst({
+      where: { beneficiaryUserId: session.userId, status: 'active', expiresAt: { gt: new Date() } },
+      orderBy: { expiresAt: 'desc' },
+    });
+    return {
+      user: session.user,
+      sessionId: session.id,
+      activePrimarySubscription: activePs,
+      personalOperationalQr: this.signPersonalOperationalQr(session.user.id, session.user.personalQrNonce),
+    };
+  }
+
+  async refreshSession(refreshToken: string) {
+    if (!refreshToken) throw new UnauthorizedException('REFRESH_TOKEN_REQUIRED');
+    const hash = this.hashSecret(refreshToken);
+    const session = await this.prisma.session.findFirst({
+      where: { refreshTokenHash: hash, revokedAt: null },
+      include: { user: true },
+    });
+    if (!session || session.expiresAt.getTime() < Date.now()) {
+      throw new UnauthorizedException('INVALID_OR_EXPIRED_REFRESH_TOKEN');
+    }
+    const accessPayload = Buffer.from(
+      JSON.stringify({ sub: session.userId, sid: session.id, exp: Date.now() + 15 * 60 * 1000 }),
+    ).toString('base64url');
+    const accessSig = createHmac('sha256', this.jwtSecret).update(accessPayload).digest('base64url');
+    return {
+      sessionId: session.id,
+      accessToken: `${accessPayload}.${accessSig}`,
+      expiresInSeconds: 900,
+    };
+  }
+
+  async logoutSession(sessionId: string) {
+    await this.prisma.session.update({
+      where: { id: sessionId },
+      data: { revokedAt: new Date() },
+    });
+    return { loggedOut: true, sessionId };
+  }
 }

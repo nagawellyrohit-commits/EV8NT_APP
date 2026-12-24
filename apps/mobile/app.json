@@ -9,18 +9,42 @@
     "splash": {
       "backgroundColor": "#302129"
     },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow EV8NT to scan Guest, Personal, and Named Activity QR codes."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow EV8NT to attach timestamped task evidence and portfolio media."
+        }
+      ],
+      "expo-notifications"
+    ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "asia.thestorytellers.ev8nt"
+      "bundleIdentifier": "asia.thestorytellers.ev8nt",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allow EV8NT to scan Guest, Personal, and Named Activity QR codes."
+      }
     },
     "android": {
       "package": "asia.thestorytellers.ev8nt",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#302129"
-      }
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.INTERNET",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "extra": {
-      "apiBaseUrl": "http://localhost:4000",
+      "apiBaseUrl": "http://10.0.2.2:4000",
       "navigationMode": "DEC-01-MARKETPLACE-FIRST"
     }
   }

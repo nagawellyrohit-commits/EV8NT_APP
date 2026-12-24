@@ -121,4 +121,16 @@ export class CampaignsDbService {
       data: { deliveryStatus, failureReason: failureReason ?? null },
     });
   }
+
+  async listWorkspaceCampaignsAndTemplates(workspaceId: string) {
+    const [templates, campaigns] = await Promise.all([
+      this.prisma.communicationTemplate.findMany({ where: { workspaceId }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.communicationCampaign.findMany({
+        where: { workspaceId },
+        include: { recipientLogs: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    return { templates, campaigns };
+  }
 }

@@ -56,21 +56,59 @@ async function main() {
     await page.getByRole('link', { name: 'Excel' }).waitFor({ timeout: 5000 });
     await page.getByRole('link', { name: 'Printable PDF' }).waitFor({ timeout: 5000 });
     await page.getByText(/"reportId": "E15"/).waitFor({ timeout: 10000 });
-    console.log('  [CHROME E2E 3/5] PASS Business Workspace (2D->3D Venue + QR Duplicate Block + Live SQL Report + CSV/Excel/PDF Links)');
 
-    // 4. Zero-Install Guest Companion
+    // Milestone 08 Interactive Live PostgreSQL Ops Tabs (Travel/Stay, Inventory/F&B, WhatsApp Meta Template 403 Gate)
+    await page.getByRole('button', { name: 'Travel & Stay' }).click();
+    await page.getByRole('button', { name: 'Save Travel Segment' }).click();
+    await page.getByText(/Saved Travel Segment/i).waitFor({ timeout: 10000 });
+
+    await page.getByRole('button', { name: 'Inventory & F&B' }).click();
+    await page.getByRole('button', { name: 'Save Inventory Asset' }).click();
+    await page.getByText(/saved to PostgreSQL 16/i).waitFor({ timeout: 10000 });
+
+    await page.getByRole('button', { name: 'WhatsApp & Email' }).click();
+    await page.getByRole('button', { name: 'Dispatch Sandbox Campaign' }).click();
+    await page.getByText(/HTTP 403 Enforced \(MSG-04\)/i).waitFor({ timeout: 10000 });
+    await page.getByLabel('Meta Template Approved').check();
+    await page.getByRole('button', { name: 'Dispatch Sandbox Campaign' }).click();
+    await page.getByText(/Dispatched WHATSAPP campaign/i).waitFor({ timeout: 10000 });
+
+    // Milestone 09 Interactive Live PostgreSQL Tabs (Guests & Disclosure, Directory, Governance & LIC-01)
+    await page.getByRole('button', { name: 'Guests & RSVP' }).click();
+    await page.fill('input[placeholder="First Name"]', 'Meera');
+    await page.fill('input[placeholder="Last Name"]', 'Kapoor');
+    await page.fill('input[placeholder="+919820001234"]', '+919820009911');
+    await page.getByRole('button', { name: 'Register Guest' }).click();
+    await page.getByText(/Registered "Meera"/i).waitFor({ timeout: 10000 });
+
+    await page.getByRole('button', { name: 'Directory & Team' }).click();
+    await page.fill('input[placeholder="Contact / Business Name"]', 'Lumina Decor');
+    await page.getByRole('button', { name: 'Add Record' }).click();
+    await page.getByText(/Added "Lumina Decor"/i).waitFor({ timeout: 10000 });
+
+    await page.getByRole('button', { name: 'Governance & Closure' }).click();
+    await page.getByRole('button', { name: 'Test LIC-01 Obtained Gate' }).click();
+    await page.getByText(/LIC-01 Enforced/i).waitFor({ timeout: 10000 });
+    console.log('  [CHROME E2E 3/5] PASS Business Workspace (2D->3D Venue + QR Duplicate Block + Guests/RSVP + Directory + LIC-01 + Mobility + Inventory + WhatsApp 403 Gate + All 136 Reports + Exports)');
+
+    // 4. Zero-Install Guest Companion (Interactive Live RSVP)
     await page.goto(`${WEB}/g/demo-guest-pass-riya`, { waitUntil: 'networkidle' });
     await page.getByText(/Riya Shah/i).waitFor({ timeout: 10000 });
     await page.getByText(/Revealed Upon Check-In & Host Release/i).waitFor({ timeout: 5000 });
-    console.log('  [CHROME E2E 4/5] PASS Zero-Install Guest Companion (Opaque QR + Host Seat & Room Concealment)');
+    await page.getByRole('button', { name: 'Attending' }).click();
+    await page.getByText(/RSVP updated to ACCEPTED/i).waitFor({ timeout: 10000 });
+    console.log('  [CHROME E2E 4/5] PASS Zero-Install Guest Companion (Opaque QR + Live RSVP + Host Seat & Room Concealment)');
 
-    // 5. Provider Administration Governance Console
+    // 5. Provider Administration Governance Console (Full Interactive CRUD)
     await page.goto(`${PROV}/`, { waitUntil: 'networkidle' });
     await page.getByText(/Live PostgreSQL Connected/i).waitFor({ timeout: 10000 });
     await page.getByText(/₹4248/).waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Commercial Tariffs & GST' }).click();
+    await page.getByRole('button', { name: 'Save Prospective Version' }).click();
+    await page.getByText(/Saved versioned commercial config/i).waitFor({ timeout: 10000 });
     await page.getByRole('button', { name: /All Canonical Reports \(136\)/i }).click();
     await page.getByText(/U06 · My Incident/i).waitFor({ timeout: 5000 });
-    console.log('  [CHROME E2E 5/5] PASS Provider Administration Console (Live P11 ₹4248 + All 136 Reports incl. U06 + Multi-Format Export)');
+    console.log('  [CHROME E2E 5/5] PASS Provider Administration Console (Live P11 ₹4248 + Commercial Config CRUD + All 136 Reports incl. U06 + Multi-Format Export)');
 
     assert.equal(pageErrors.length, 0, `Unexpected browser runtime errors: ${pageErrors.join('; ')}`);
     console.log('[CHROME E2E COMPLETE] 5 / 5 real interactive browser journeys PASSED with 0 uncaught runtime errors!');

@@ -199,4 +199,23 @@ export class CommsDbService {
       boundaryNotice: report.boundary,
     };
   }
+
+  listChatThreads(contextType?: string, contextId?: string) {
+    return this.prisma.chatThread.findMany({
+      where: {
+        ...(contextType ? { contextType } : {}),
+        ...(contextId ? { contextId } : {}),
+      },
+      include: { messages: { orderBy: { createdAt: 'desc' }, take: 20 } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+  }
+
+  listThreadMessages(threadId: string) {
+    return this.prisma.chatMessage.findMany({
+      where: { threadId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
 }

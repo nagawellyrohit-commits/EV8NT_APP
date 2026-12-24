@@ -1,9 +1,14 @@
-import { Body, Controller, Inject, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post } from '@nestjs/common';
 import { ExtendedOpsDbService } from './extended-ops-db.service.js';
 
 @Controller('v1/ops')
 export class ExtendedOpsController {
   constructor(@Inject(ExtendedOpsDbService) private readonly extendedOps: ExtendedOpsDbService) {}
+
+  @Get('events/:eventId')
+  getEventExtendedOps(@Param('eventId') eventId: string) {
+    return this.extendedOps.getEventExtendedOpsSummary(eventId);
+  }
 
   @Post('events/:eventId/vendor-requirements')
   createVendorReq(

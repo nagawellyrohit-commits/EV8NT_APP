@@ -110,6 +110,14 @@ export class EventsDbController {
     return this.eventsDb.createIncident({ eventId, ...body });
   }
 
+  @Patch('incidents/:incidentId/resolve')
+  resolveIncident(
+    @Param('incidentId') incidentId: string,
+    @Body() body: { responderUserId: string; status?: 'assigned' | 'escalated' | 'resolved' },
+  ) {
+    return this.eventsDb.resolveIncident(incidentId, body.responderUserId, body.status ?? 'resolved');
+  }
+
   @Post('events/:eventId/close')
   closeEvent(
     @Param('eventId') eventId: string,

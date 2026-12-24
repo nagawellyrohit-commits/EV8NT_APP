@@ -154,4 +154,14 @@ export class ExtendedOpsDbService {
       },
     });
   }
+
+  async getEventExtendedOpsSummary(eventId: string) {
+    const [vendorRequirements, inventoryItems, artists, hospitalityOrders] = await Promise.all([
+      this.prisma.vendorRequirement.findMany({ where: { eventId }, orderBy: { dueAt: 'asc' } }),
+      this.prisma.inventoryItem.findMany({ where: { eventId }, include: { movements: true }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.artistEngagement.findMany({ where: { eventId }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.hospitalityMealOrder.findMany({ where: { eventId }, orderBy: { createdAt: 'desc' } }),
+    ]);
+    return { vendorRequirements, inventoryItems, artists, hospitalityOrders };
+  }
 }

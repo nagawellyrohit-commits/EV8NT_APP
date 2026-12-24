@@ -1,9 +1,19 @@
-import { Body, Controller, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
 import { CommsDbService } from './comms-db.service.js';
 
 @Controller('v1')
 export class CommsController {
   constructor(@Inject(CommsDbService) private readonly commsDb: CommsDbService) {}
+
+  @Get('chat/threads')
+  listThreads(@Query('contextType') contextType?: string, @Query('contextId') contextId?: string) {
+    return this.commsDb.listChatThreads(contextType, contextId);
+  }
+
+  @Get('chat/threads/:threadId/messages')
+  listMessages(@Param('threadId') threadId: string) {
+    return this.commsDb.listThreadMessages(threadId);
+  }
 
   @Post('chat/messages')
   postMessage(

@@ -58,7 +58,37 @@ const DEMO_LAYOUT: VenueLayoutDocument = { ...DEMO_LAYOUT_BASE, clusters: GENERA
 const DEMO_3D = projectLayoutToBasic3DTopView(DEMO_LAYOUT);
 
 export function WorkspacePreview() {
-  const [wsTab, setWsTab] = useState<'overview' | 'events' | 'scan' | 'tasks' | 'venue' | 'reports'>('overview');
+  const [wsTab, setWsTab] = useState<'overview' | 'events' | 'guests' | 'directory' | 'scan' | 'tasks' | 'venue' | 'mobility' | 'ops' | 'governance' | 'campaigns' | 'reports'>('overview');
+  const [guestsList, setGuestsList] = useState<Array<{ id: string; companionToken: string; rsvpStatus: string; checkedInAt: string | null; seatRevealedAt: string | null; roomDisclosedAt: string | null; guest: { firstName: string; lastName: string; mobileE164: string; guestCategory: string } }>>([]);
+  const [guestFirst, setGuestFirst] = useState('');
+  const [guestLast, setGuestLast] = useState('');
+  const [guestMob, setGuestMob] = useState('+91982000');
+  const [guestMsg, setGuestMsg] = useState('');
+  const [dirList, setDirList] = useState<Array<{ id: string; recordType: string; displayName: string; mobileE164: string; accessState: string }>>([]);
+  const [dirName, setDirName] = useState('');
+  const [dirMob, setDirMob] = useState('+91982001');
+  const [dirType, setDirType] = useState<'team' | 'client' | 'vendor'>('team');
+  const [dirMsg, setDirMsg] = useState('');
+  const [govLicType, setGovLicType] = useState('Fire Dept NOC');
+  const [govIncSummary, setGovIncSummary] = useState('');
+  const [govSurveyTitle, setGovSurveyTitle] = useState('Post-Event Attendee Experience');
+  const [govData, setGovData] = useState<{
+    licences: Array<{ id: string; licenceType: string; status: string }>;
+    incidents: Array<{ id: string; severity: string; status: string; summary: string; locationDetails: string }>;
+    surveys: Array<{ id: string; title: string; isAnonymous: boolean; status: string; _count?: { responses: number } }>;
+    closure: { id: string; archiveVersion: number; closedAt: string } | null;
+  } | null>(null);
+  const [govMsg, setGovMsg] = useState('');
+  const [mobilityCarrier, setMobilityCarrier] = useState('Air India AI-665');
+  const [mobilityHotel, setMobilityHotel] = useState('Taj Lands End · Deluxe Block');
+  const [mobilityFeedback, setMobilityFeedback] = useState('');
+  const [invItemName, setInvItemName] = useState('4K LED Wall Panel (500x500mm)');
+  const [mealTitle, setMealTitle] = useState('VIP Gala Plated Dinner (Veg + Jain)');
+  const [opsFeedback, setOpsFeedback] = useState('');
+  const [campaignTitle, setCampaignTitle] = useState('Summit Gate Pass & Schedule Reminder');
+  const [campaignChannel, setCampaignChannel] = useState<'whatsapp' | 'email'>('whatsapp');
+  const [campaignMetaApproved, setCampaignMetaApproved] = useState(false);
+  const [campaignFeedback, setCampaignFeedback] = useState('');
   const [palette, setPalette] = useState<PaletteName>('control');
   const [mode, setMode] = useState<ThemeMode>('light');
   const [treatment, setTreatment] = useState<SurfaceTreatment>('control-deck');
@@ -80,7 +110,9 @@ export function WorkspacePreview() {
   const [devCtx, setDevCtx] = useState<{
     ownerUserId: string | null;
     workspaceId: string | null;
+    establishmentId?: string | null;
     workspaceName: string | null;
+    channels?: Array<{ id: string; channelType: string; senderIdentifier: string }>;
     events: Array<{
       id: string;
       name: string;
@@ -263,10 +295,16 @@ export function WorkspacePreview() {
         {(
           [
             ['overview', 'Overview'],
-            ['events', 'Events & Mobility'],
+            ['events', 'Events'],
+            ['guests', 'Guests & RSVP'],
+            ['directory', 'Directory & Team'],
             ['venue', '2D / Basic 3D Venue'],
             ['scan', 'Live QR Scanner'],
             ['tasks', 'Tasks & Evidence'],
+            ['mobility', 'Travel & Stay'],
+            ['ops', 'Inventory & F&B'],
+            ['governance', 'Governance & Closure'],
+            ['campaigns', 'WhatsApp & Email'],
             ['reports', `All ${CANONICAL_REPORTS.length} SQL Reports`],
           ] as const
         ).map(([id, label]) => (
@@ -444,6 +482,478 @@ export function WorkspacePreview() {
                 </div>
               ))}
             </div>
+          </section>
+        )}
+
+        {wsTab === 'mobility' && (
+          <section style={{ border: `1px solid ${c.divider}`, borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 style={{ margin: 0, fontSize: 20 }}>Travel, Visas, Accommodation & Transfers (MOB-01..10)</h2>
+            <p style={{ margin: 0, fontSize: 13, color: c.muted }}>
+              Persists live PostgreSQL 16 Travel Segments & Hotel Room Blocks for <strong>{devCtx?.events[0]?.name ?? 'Active Event'}</strong>. Guest room numbers remain concealed on Guest Companion until check-in + host disclosure (MOB-06).
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+              <div style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong>Add Travel Segment (Flight / Rail)</strong>
+                <input value={mobilityCarrier} onChange={(e) => setMobilityCarrier(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const evId = devCtx?.events[0]?.id;
+                    if (!evId) return setMobilityFeedback('No active event found.');
+                    const r = await fetch(`${EV8NT_API_BASE}/v1/mobility/events/${evId}/travel-segments`, {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({
+                        name: mobilityCarrier,
+                        mode: 'flight',
+                        origin: 'Delhi (DEL)',
+                        destination: 'Mumbai (BOM)',
+                        departureAt: new Date(Date.now() + 86400000).toISOString(),
+                        arrivalAt: new Date(Date.now() + 93600000).toISOString(),
+                        plannedCapacity: 40,
+                      }),
+                    });
+                    setMobilityFeedback(r.ok ? `Saved Travel Segment "${mobilityCarrier}" to PostgreSQL 16.` : `API status ${r.status}`);
+                  }}
+                  style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '9px 12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Save Travel Segment
+                </button>
+              </div>
+              <div style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong>Add Accommodation Block (Concealed Rooms)</strong>
+                <input value={mobilityHotel} onChange={(e) => setMobilityHotel(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const evId = devCtx?.events[0]?.id;
+                    if (!evId) return setMobilityFeedback('No active event found.');
+                    const r = await fetch(`${EV8NT_API_BASE}/v1/mobility/events/${evId}/accommodation-blocks`, {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({
+                        propertyName: mobilityHotel,
+                        roomCategory: 'Deluxe King',
+                        reservedRooms: 25,
+                        checkInDate: new Date(Date.now() + 86400000).toISOString(),
+                        checkOutDate: new Date(Date.now() + 259200000).toISOString(),
+                      }),
+                    });
+                    setMobilityFeedback(r.ok ? `Saved Hotel Block "${mobilityHotel}" (25 rooms) to PostgreSQL 16.` : `API status ${r.status}`);
+                  }}
+                  style={{ background: '#237A57', color: '#FFF', border: 'none', borderRadius: 8, padding: '9px 12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Save Hotel Block
+                </button>
+              </div>
+            </div>
+            {mobilityFeedback && <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: c.accent }}>{mobilityFeedback}</p>}
+          </section>
+        )}
+
+        {wsTab === 'ops' && (
+          <section style={{ border: `1px solid ${c.divider}`, borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 style={{ margin: 0, fontSize: 20 }}>Production Inventory, Artists & Hospitality F&amp;B (OPS / INV / HOS)</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+              <div style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong>Register Warehouse Inventory Asset</strong>
+                <input value={invItemName} onChange={(e) => setInvItemName(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const wsId = devCtx?.workspaceId;
+                    const evId = devCtx?.events[0]?.id;
+                    if (!wsId) return setOpsFeedback('No active workspace.');
+                    const r = await fetch(`${EV8NT_API_BASE}/v1/ops/inventory`, {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({
+                        workspaceId: wsId,
+                        eventId: evId,
+                        name: invItemName,
+                        category: 'AV & LED',
+                        unit: 'panels',
+                        station: 'Main Ballroom Dock',
+                        openingQty: 40,
+                      }),
+                    });
+                    setOpsFeedback(r.ok ? `Inventory asset "${invItemName}" saved to PostgreSQL 16.` : `API status ${r.status}`);
+                  }}
+                  style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '9px 12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Save Inventory Asset
+                </button>
+              </div>
+              <div style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong>Log Hospitality F&amp;B Meal Order</strong>
+                <input value={mealTitle} onChange={(e) => setMealTitle(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const evId = devCtx?.events[0]?.id;
+                    if (!evId) return setOpsFeedback('No active event.');
+                    const r = await fetch(`${EV8NT_API_BASE}/v1/ops/events/${evId}/hospitality`, {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({
+                        mealSessionName: mealTitle,
+                        station: 'Grand Meridian Banquet Kitchen',
+                        dietaryPreference: 'veg_jain',
+                        orderStatus: 'allocated',
+                      }),
+                    });
+                    setOpsFeedback(r.ok ? `Hospitality F&B order "${mealTitle}" saved to PostgreSQL 16.` : `API status ${r.status}`);
+                  }}
+                  style={{ background: '#237A57', color: '#FFF', border: 'none', borderRadius: 8, padding: '9px 12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Save F&amp;B Meal Order
+                </button>
+              </div>
+            </div>
+            {opsFeedback && <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: c.accent }}>{opsFeedback}</p>}
+          </section>
+        )}
+
+        {wsTab === 'campaigns' && (
+          <section style={{ border: `1px solid ${c.divider}`, borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 style={{ margin: 0, fontSize: 20 }}>Unified WhatsApp &amp; HTML Email Campaigns (MSG-04..08)</h2>
+            <p style={{ margin: 0, fontSize: 13, color: c.muted }}>
+              Server strictly enforces Meta-approved template verification (HTTP 403 on unapproved WhatsApp dispatch) and automatically injects recipient-specific persistent Guest Companion URLs.
+            </p>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input value={campaignTitle} onChange={(e) => setCampaignTitle(e.target.value)} style={{ flex: 1, minWidth: 220, padding: '9px 12px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+              <select value={campaignChannel} onChange={(e) => setCampaignChannel(e.target.value as 'whatsapp' | 'email')} style={{ padding: '9px 12px', borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }}>
+                <option value="whatsapp">WhatsApp Business (Meta Cloud)</option>
+                <option value="email">HTML Emailer (OAuth / SES)</option>
+              </select>
+              <label style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input type="checkbox" checked={campaignMetaApproved} onChange={(e) => setCampaignMetaApproved(e.target.checked)} />
+                Meta Template Approved
+              </label>
+              <button
+                type="button"
+                onClick={async () => {
+                  const wsId = devCtx?.workspaceId;
+                  const estId = devCtx?.establishmentId;
+                  const actorId = devCtx?.ownerUserId;
+                  const evId = devCtx?.events[0]?.id;
+                  if (!wsId || !evId || !estId || !actorId) return setCampaignFeedback('No active workspace/event/establishment.');
+
+                  let channelId = devCtx?.channels?.find((ch) => ch.channelType === campaignChannel)?.id;
+                  if (!channelId) {
+                    const chRes = await fetch(`${EV8NT_API_BASE}/v1/channels/connect`, {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({
+                        ownerEstablishmentId: estId,
+                        actorUserId: actorId,
+                        channelType: campaignChannel,
+                        provider: campaignChannel === 'whatsapp' ? 'meta_embedded' : 'ses_domain',
+                        senderIdentifier: campaignChannel === 'whatsapp' ? '+919820000099' : 'events@storytellers.example',
+                        encryptedCredentials: 'dev-sandbox-token-encrypted',
+                      }),
+                    });
+                    if (!chRes.ok) return setCampaignFeedback(`Channel setup error ${chRes.status}`);
+                    const ch = (await chRes.json()) as { id: string };
+                    channelId = ch.id;
+                  }
+
+                  const tplRes = await fetch(`${EV8NT_API_BASE}/v1/campaigns/templates`, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({
+                      workspaceId: wsId,
+                      channelType: campaignChannel,
+                      name: `${campaignTitle} Template`,
+                      bodyContent: 'Hello {{guest_name}}, open your personal Guest Companion pass: {{companion_url}}',
+                      isHtml: campaignChannel === 'email',
+                      metaApprovalStatus: campaignMetaApproved ? 'approved' : 'pending',
+                    }),
+                  });
+                  if (!tplRes.ok) return setCampaignFeedback(`Template error ${tplRes.status}`);
+                  const tpl = (await tplRes.json()) as { id: string };
+                  const campRes = await fetch(`${EV8NT_API_BASE}/v1/campaigns`, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({
+                      workspaceId: wsId,
+                      eventId: evId,
+                      channelId,
+                      templateId: tpl.id,
+                      name: campaignTitle,
+                      audienceType: 'static',
+                      staticRecipients: ['+919820000011'],
+                    }),
+                  });
+                  if (campRes.status === 403) {
+                    setCampaignFeedback('HTTP 403 Enforced (MSG-04): Unapproved Meta WhatsApp template blocked by server! Check "Meta Template Approved" to dispatch.');
+                  } else if (campRes.ok) {
+                    setCampaignFeedback(`Dispatched ${campaignChannel.toUpperCase()} campaign "${campaignTitle}" via PostgreSQL sandbox with personalized Guest Companion URL.`);
+                  } else {
+                    setCampaignFeedback(`Campaign API returned HTTP ${campRes.status}`);
+                  }
+                }}
+                style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '9px 14px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Dispatch Sandbox Campaign
+              </button>
+            </div>
+            {campaignFeedback && <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: c.accent }}>{campaignFeedback}</p>}
+          </section>
+        )}
+
+        {wsTab === 'guests' && (
+          <section style={{ border: `1px solid ${c.divider}`, borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>Guests, Persistent Companion Links &amp; Disclosure (GST-01..07)</h2>
+              <button
+                type="button"
+                onClick={async () => {
+                  const evId = devCtx?.events[0]?.id;
+                  if (!evId) return;
+                  const r = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/guests`, { cache: 'no-store' });
+                  if (r.ok) setGuestsList(await r.json());
+                }}
+                style={{ border: `1px solid ${c.divider}`, background: c.canvas, color: c.text, borderRadius: 8, padding: '6px 12px', fontSize: 12, cursor: 'pointer' }}
+              >
+                Refresh Guests
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input value={guestFirst} onChange={(e) => setGuestFirst(e.target.value)} placeholder="First Name" style={{ padding: 9, borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+              <input value={guestLast} onChange={(e) => setGuestLast(e.target.value)} placeholder="Last Name" style={{ padding: 9, borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+              <input value={guestMob} onChange={(e) => setGuestMob(e.target.value)} placeholder="+919820001234" style={{ padding: 9, borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+              <button
+                type="button"
+                onClick={async () => {
+                  const evId = devCtx?.events[0]?.id;
+                  const wsId = devCtx?.workspaceId;
+                  if (!evId || !wsId) return setGuestMsg('Active event/workspace required.');
+                  const r = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/guests`, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ workspaceId: wsId, firstName: guestFirst, lastName: guestLast || 'Guest', mobileE164: guestMob }),
+                  });
+                  if (r.ok) {
+                    setGuestMsg(`Registered "${guestFirst}" with persistent Guest Companion URL.`);
+                    setGuestFirst('');
+                    setGuestLast('');
+                    const lr = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/guests`, { cache: 'no-store' });
+                    if (lr.ok) setGuestsList(await lr.json());
+                  } else setGuestMsg(`Guest registration failed (HTTP ${r.status}).`);
+                }}
+                style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '9px 14px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Register Guest
+              </button>
+            </div>
+            {guestMsg && <p style={{ margin: 0, fontSize: 12.5, color: c.accent, fontWeight: 600 }}>{guestMsg}</p>}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {guestsList.map((reg) => (
+                <div key={reg.id} style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                  <div>
+                    <strong>{reg.guest.firstName} {reg.guest.lastName}</strong> ({reg.guest.mobileE164})
+                    <div style={{ fontSize: 12, color: c.muted }}>
+                      RSVP: {reg.rsvpStatus.toUpperCase()} · Seat: {reg.seatRevealedAt ? 'Revealed' : 'Concealed'} · Room: {reg.roomDisclosedAt ? 'Disclosed' : 'Concealed'} ·{' '}
+                      <Link href={`/g/${reg.companionToken}`} style={{ color: c.accent, fontWeight: 700 }}>Open Pass →</Link>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const evId = devCtx?.events[0]?.id;
+                        if (!evId) return;
+                        await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/registrations/${reg.id}/seat-disclosure`, {
+                          method: 'PATCH',
+                          headers: { 'content-type': 'application/json' },
+                          body: JSON.stringify({ reveal: !reg.seatRevealedAt }),
+                        });
+                        const lr = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/guests`, { cache: 'no-store' });
+                        if (lr.ok) setGuestsList(await lr.json());
+                      }}
+                      style={{ padding: '6px 10px', borderRadius: 8, border: `1px solid ${c.divider}`, background: reg.seatRevealedAt ? '#237A57' : c.canvas, color: reg.seatRevealedAt ? '#FFF' : c.text, fontSize: 11.5, cursor: 'pointer' }}
+                    >
+                      {reg.seatRevealedAt ? 'Hide Seat' : 'Reveal Seat'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const evId = devCtx?.events[0]?.id;
+                        if (!evId) return;
+                        await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/registrations/${reg.id}/room-disclosure`, {
+                          method: 'PATCH',
+                          headers: { 'content-type': 'application/json' },
+                          body: JSON.stringify({ reveal: !reg.roomDisclosedAt }),
+                        });
+                        const lr = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/guests`, { cache: 'no-store' });
+                        if (lr.ok) setGuestsList(await lr.json());
+                      }}
+                      style={{ padding: '6px 10px', borderRadius: 8, border: `1px solid ${c.divider}`, background: reg.roomDisclosedAt ? '#237A57' : c.canvas, color: reg.roomDisclosedAt ? '#FFF' : c.text, fontSize: 11.5, cursor: 'pointer' }}
+                    >
+                      {reg.roomDisclosedAt ? 'Hide Room' : 'Reveal Room'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {guestsList.length === 0 && <p style={{ margin: 0, fontSize: 12.5, color: c.muted }}>Click &quot;Refresh Guests&quot; to hydrate live PostgreSQL guest records or register a new guest above.</p>}
+            </div>
+          </section>
+        )}
+
+        {wsTab === 'directory' && (
+          <section style={{ border: `1px solid ${c.divider}`, borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>Team, Clients &amp; Vendors Directory (WS-01..07)</h2>
+              <button
+                type="button"
+                onClick={async () => {
+                  const wsId = devCtx?.workspaceId;
+                  if (!wsId) return;
+                  const r = await fetch(`${EV8NT_API_BASE}/v1/workspaces/${wsId}/directory`, { cache: 'no-store' });
+                  if (r.ok) setDirList(await r.json());
+                }}
+                style={{ border: `1px solid ${c.divider}`, background: c.canvas, color: c.text, borderRadius: 8, padding: '6px 12px', fontSize: 12, cursor: 'pointer' }}
+              >
+                Refresh Directory
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <select value={dirType} onChange={(e) => setDirType(e.target.value as 'team' | 'client' | 'vendor')} style={{ padding: 9, borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }}>
+                <option value="team">Team</option>
+                <option value="client">Client</option>
+                <option value="vendor">Vendor</option>
+              </select>
+              <input value={dirName} onChange={(e) => setDirName(e.target.value)} placeholder="Contact / Business Name" style={{ padding: 9, borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text, flex: 1 }} />
+              <input value={dirMob} onChange={(e) => setDirMob(e.target.value)} placeholder="+919820010001" style={{ padding: 9, borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+              <button
+                type="button"
+                onClick={async () => {
+                  const wsId = devCtx?.workspaceId;
+                  if (!wsId || !dirName.trim()) return;
+                  const r = await fetch(`${EV8NT_API_BASE}/v1/workspaces/${wsId}/directory`, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ recordType: dirType, displayName: dirName.trim(), mobileE164: dirMob }),
+                  });
+                  if (r.ok) {
+                    setDirMsg(`Added "${dirName}" as ${dirType.toUpperCase()} (info_only until QR/PA activation).`);
+                    setDirName('');
+                    const lr = await fetch(`${EV8NT_API_BASE}/v1/workspaces/${wsId}/directory`, { cache: 'no-store' });
+                    if (lr.ok) setDirList(await lr.json());
+                  }
+                }}
+                style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '9px 14px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Add Record
+              </button>
+            </div>
+            {dirMsg && <p style={{ margin: 0, fontSize: 12.5, color: c.accent, fontWeight: 600 }}>{dirMsg}</p>}
+            {dirList.map((d) => (
+              <div key={d.id} style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 12, fontSize: 13 }}>
+                <strong>{d.displayName}</strong> · {d.recordType.toUpperCase()} · {d.mobileE164} · <small style={{ color: c.muted }}>{d.accessState}</small>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {wsTab === 'governance' && (
+          <section style={{ border: `1px solid ${c.divider}`, borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>Licences, Incidents, Anonymous Surveys &amp; Closure (LIC / INC / E56 / E60)</h2>
+              <button
+                type="button"
+                onClick={async () => {
+                  const evId = devCtx?.events[0]?.id;
+                  if (!evId) return;
+                  const r = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/governance`, { cache: 'no-store' });
+                  if (r.ok) setGovData(await r.json());
+                }}
+                style={{ border: `1px solid ${c.divider}`, background: c.canvas, color: c.text, borderRadius: 8, padding: '6px 12px', fontSize: 12, cursor: 'pointer' }}
+              >
+                Refresh Governance
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 12 }}>
+              <div style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong>Log Event Licence (LIC-01 Copy Gate)</strong>
+                <input value={govLicType} onChange={(e) => setGovLicType(e.target.value)} style={{ padding: 8, borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const evId = devCtx?.events[0]?.id;
+                    if (!evId) return;
+                    const r = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/licences`, {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({ licenceType: govLicType, status: 'obtained' }),
+                    });
+                    if (r.status === 400) {
+                      setGovMsg('LIC-01 Enforced: Server blocked marking "obtained" without an uploaded licence copy!');
+                    } else if (r.ok) setGovMsg('Licence saved.');
+                  }}
+                  style={{ background: c.accent, color: '#FFF', border: 'none', borderRadius: 8, padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Test LIC-01 Obtained Gate
+                </button>
+              </div>
+              <div style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong>Log Emergency / Operational Incident</strong>
+                <input value={govIncSummary} onChange={(e) => setGovIncSummary(e.target.value)} placeholder="Incident summary (e.g. Gate 2 cable cover)" style={{ padding: 8, borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const evId = devCtx?.events[0]?.id;
+                    if (!evId || !govIncSummary.trim()) return;
+                    const r = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/incidents`, {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({ severity: 'medium', locationDetails: 'Main Gate 2', summary: govIncSummary.trim() }),
+                    });
+                    if (r.ok) {
+                      setGovMsg(`Incident logged to PostgreSQL & U06.`);
+                      setGovIncSummary('');
+                      const gr = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/governance`, { cache: 'no-store' });
+                      if (gr.ok) setGovData(await gr.json());
+                    }
+                  }}
+                  style={{ background: '#996100', color: '#FFF', border: 'none', borderRadius: 8, padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Log Incident
+                </button>
+              </div>
+              <div style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong>Publish Anonymous Survey (E56 Shield)</strong>
+                <input value={govSurveyTitle} onChange={(e) => setGovSurveyTitle(e.target.value)} style={{ padding: 8, borderRadius: 8, border: `1px solid ${c.divider}`, background: c.canvas, color: c.text }} />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const evId = devCtx?.events[0]?.id;
+                    const wsId = devCtx?.workspaceId;
+                    if (!evId || !wsId) return;
+                    const r = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/surveys`, {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({ workspaceId: wsId, title: govSurveyTitle, isAnonymous: true }),
+                    });
+                    if (r.ok) {
+                      setGovMsg(`Published anonymous survey "${govSurveyTitle}" (respondentUserId strictly NULL).`);
+                      const gr = await fetch(`${EV8NT_API_BASE}/v1/events/${evId}/governance`, { cache: 'no-store' });
+                      if (gr.ok) setGovData(await gr.json());
+                    }
+                  }}
+                  style={{ background: '#237A57', color: '#FFF', border: 'none', borderRadius: 8, padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Publish Survey
+                </button>
+              </div>
+            </div>
+            {govMsg && <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: c.accent }}>{govMsg}</p>}
+            {govData && (
+              <div style={{ fontSize: 12.5, color: c.muted }}>
+                Licences: {govData.licences.length} · Incidents: {govData.incidents.length} · Surveys: {govData.surveys.length} · Closure Vault: {govData.closure ? `Archived v${govData.closure.archiveVersion}` : 'Active Event'}
+              </div>
+            )}
           </section>
         )}
 

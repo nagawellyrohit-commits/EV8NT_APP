@@ -9,6 +9,11 @@ build/
 .expo/
 .turbo/
 out/
+releases/*.apk
+*.apk
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/dist-*/
 
 # Environment & Secrets (NEVER commit secrets)
 .env

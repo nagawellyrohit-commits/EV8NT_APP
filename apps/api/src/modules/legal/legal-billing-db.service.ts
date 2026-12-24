@@ -58,6 +58,19 @@ export class LegalBillingDbService {
     });
   }
 
+  async getActiveLegalDocuments() {
+    const docs = await this.prisma.legalDocument.findMany({
+      include: { versions: { orderBy: { effectiveAt: 'desc' }, take: 1 } },
+      orderBy: { docType: 'asc' },
+    });
+    return docs.map((d) => ({
+      documentId: d.id,
+      docType: d.docType,
+      title: d.title,
+      latestVersion: d.versions[0] ?? null,
+    }));
+  }
+
   /** LBS-R03: Append-only affirmative personal consent recording (never overwrites history) */
   async recordPersonalConsent(userId: string, documentVersionIds: string[], consentRole = 'subscriber_personal') {
     if (documentVersionIds.length === 0) {

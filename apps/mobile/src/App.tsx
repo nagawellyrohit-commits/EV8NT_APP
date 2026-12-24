@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   EV8NT_NAVIGATION,
@@ -72,6 +72,48 @@ export default function App() {
         </Pressable>
       </View>
 
+      {domain === 'workspace' && !showAuth && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={[styles.subNav, { borderBottomColor: c.divider, backgroundColor: c.canvas }]}
+          contentContainerStyle={{ paddingHorizontal: 14, gap: 6, alignItems: 'center' }}
+        >
+          {(
+            [
+              ['overview', 'Overview'],
+              ['events', 'Events'],
+              ['tasks', 'Tasks'],
+              ['scan', 'QR Scanner'],
+              ['venue', 'Venue & Mobility'],
+              ['ops', 'Extended Ops'],
+              ['directory', 'Directory'],
+              ['campaigns', 'Campaigns & Chat'],
+              ['governance', 'Governance'],
+              ['companion', 'Guest Pass'],
+              ['microsite', 'Microsite'],
+              ['theme', 'Theme & 136'],
+            ] as const
+          ).map(([id, label]) => (
+            <Pressable
+              key={id}
+              onPress={() => setWsTab(id)}
+              style={[
+                styles.subChip,
+                {
+                  borderColor: wsTab === id ? c.accent : c.divider,
+                  backgroundColor: wsTab === id ? c.accent : 'transparent',
+                },
+              ]}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: '700', color: wsTab === id ? '#FFFFFF' : c.text }}>
+                {label}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+
       <View style={styles.body}>
         {showAuth ? (
           <AuthBillingScreen
@@ -107,11 +149,20 @@ export default function App() {
             eventId="demo-event-001"
           />
         ) : wsTab === 'directory' ? (
-          <WorkspaceDirectoryHierarchyScreen theme={theme} />
+          <WorkspaceDirectoryHierarchyScreen
+            theme={theme}
+            workspaceId="dev-workspace-001"
+            actorUserId={userSession?.userId}
+          />
         ) : wsTab === 'governance' ? (
-          <GovernanceAndClosureScreen theme={theme} />
+          <GovernanceAndClosureScreen theme={theme} eventId="demo-event-001" />
         ) : wsTab === 'campaigns' ? (
-          <CampaignsAndChatScreen theme={theme} />
+          <CampaignsAndChatScreen
+            theme={theme}
+            workspaceId="dev-workspace-001"
+            eventId="demo-event-001"
+            senderUserId={userSession?.userId}
+          />
         ) : wsTab === 'companion' ? (
           <GuestCompanionScreen
             theme={theme}
@@ -213,6 +264,8 @@ const styles = StyleSheet.create({
   sub: { color: '#E7A8C1', fontSize: 11.5 },
   hdrBtn: { backgroundColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
   hdrBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  subNav: { maxHeight: 44, borderBottomWidth: 1 },
+  subChip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   body: { flex: 1 },
   bottomBar: { height: 68, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center' },
   tabBtn: { flex: 1, height: '100%', justifyContent: 'center', alignItems: 'center' },

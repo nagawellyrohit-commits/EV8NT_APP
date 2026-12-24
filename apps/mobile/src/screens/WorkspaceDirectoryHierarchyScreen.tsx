@@ -1,21 +1,65 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
 import { parseEv8ntQrCode } from '../services/device-services';
+import { Ev8ntMobileApiClient } from '../services/api-client';
 
-export function WorkspaceDirectoryHierarchyScreen(props: { theme: ResolvedTheme }) {
+export function WorkspaceDirectoryHierarchyScreen(props: { theme: ResolvedTheme; workspaceId?: string; actorUserId?: string }) {
   const { colors: c } = props.theme;
+  const api = new Ev8ntMobileApiClient();
   const [qrInput, setQrInput] = useState('ev8nt://u/dev-qr-scanner-003');
   const [role, setRole] = useState<'team' | 'client' | 'vendor' | 'partner'>('team');
+  const [dirName, setDirName] = useState('');
+  const [dirMob, setDirMob] = useState('+919820010010');
+  const [records, setRecords] = useState<Array<{ id: string; displayName: string; recordType: string; accessState: string }>>([]);
   const [msg, setMsg] = useState('');
 
-  const handleValidateQr = () => {
+  useEffect(() => {
+    if (!props.workspaceId) return;
+    api
+      .listDirectory(props.workspaceId)
+      .then((rows) => setRecords(rows))
+      .catch(() => {});
+  }, [props.workspaceId]);
+
+  const handleValidateQr = async () => {
     const parsed = parseEv8ntQrCode(qrInput);
     if (!parsed.valid || parsed.scope !== 'U_OP') {
       setMsg('Rejected: Onboarding strictly requires a valid Universal Personal Operational QR (U_OP).');
       return;
     }
-    setMsg(`Verified Personal QR (${parsed.entityId}) for ${role.toUpperCase()} onboarding with Bounded Delegation & Acyclic Hierarchy check.`);
+    if (props.workspaceId && props.actorUserId) {
+      try {
+        await api.onboardViaPersonalQr(props.workspaceId, {
+          actorUserId: props.actorUserId,
+          personalQrUri: qrInput,
+          contextualRoleType: role,
+          permissions: ['task:execute'],
+        });
+        setMsg(`Live Onboarded (${parsed.entityId}) as ${role.toUpperCase()} in PostgreSQL!`);
+        return;
+      } catch (e) {
+        setMsg(`Server check: ${String(e)}`);
+        return;
+      }
+    }
+    setMsg(`Verified Personal QR (${parsed.entityId}) for ${role.toUpperCase()} onboarding.`);
+  };
+
+  const handleAddRecord = async () => {
+    if (!dirName.trim() || !props.workspaceId) return;
+    try {
+      await api.addDirectoryRecord(props.workspaceId, {
+        recordType: role === 'partner' ? 'team' : role,
+        displayName: dirName.trim(),
+        mobileE164: dirMob,
+      });
+      setDirName('');
+      setRecords(await api.listDirectory(props.workspaceId));
+      setMsg('Saved directory record to PostgreSQL.');
+    } catch (e) {
+      setMsg(`Could not save: ${String(e)}`);
+    }
   };
 
   return (
@@ -38,10 +82,17 @@ export function WorkspaceDirectoryHierarchyScreen(props: { theme: ResolvedTheme 
       </View>
 
       <View style={[styles.card, { borderColor: c.divider }]}>
-        <Text style={[styles.h2, { color: c.text }]}>WS-05 Earlier-of-Two Disassociation Rule</Text>
-        <Text style={[styles.muted, { color: c.muted }]}>
-          Retained task access automatically terminates at the earlier of (a) retained task approval OR (b) Paid Association expiry, while requiring an active Primary Subscription throughout.
-        </Text>
+        <Text style={[styles.h2, { color: c.text }]}>Add Directory Record (Info-Only Until Activation)</Text>
+        <TextInput value={dirName} onChangeText={setDirName} placeholder="Contact / Vendor Name" placeholderTextColor={c.muted} style={[styles.input, { borderColor: c.divider, color: c.text }]} />
+        <TextInput value={dirMob} onChangeText={setDirMob} placeholder="+919820010010" placeholderTextColor={c.muted} style={[styles.input, { borderColor: c.divider, color: c.text }]} />
+        <Pressable style={[styles.cta, { backgroundColor: '#237A57' }]} onPress={handleAddRecord}>
+          <Text style={styles.ctaText}>Save Directory Record</Text>
+        </Pressable>
+        {records.map((rec) => (
+          <Text key={rec.id} style={{ color: c.text, fontSize: 12.5 }}>
+            • {rec.displayName} ({rec.recordType.toUpperCase()} · {rec.accessState})
+          </Text>
+        ))}
       </View>
     </ScrollView>
   );
@@ -51,7 +102,6 @@ const styles = StyleSheet.create({
   pad: { padding: 20, gap: 14 },
   h1: { fontSize: 20, fontWeight: '700' },
   h2: { fontSize: 15.5, fontWeight: '700' },
-  muted: { fontSize: 12.5 },
   card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 10 },
   input: { borderWidth: 1, borderRadius: 10, padding: 11, fontSize: 13.5 },
   chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },

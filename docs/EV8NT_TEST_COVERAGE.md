@@ -1,7 +1,7 @@
 # EV8NT — Comprehensive Test Coverage & Verification Matrix (Stage 07)
 
 > **Coverage Mandate (§15 & §20):** Every one of the **123 user journeys**, **260 conditional branches**, **136 canonical reports (including `U06`)**, and ported legacy venue algorithms MUST have automated verification before production launch approval.
-> **Last Executed Run (24 Dec 2026 — Milestone 07):** **37 / 37 automated Vitest unit/PG16/HTTP tests passing across 12 test suites** + **Real Headless Google Chrome Playwright E2E (5 / 5 live interactive journeys passing with 0 uncaught runtime errors)** + **Cold-vs-Warm 400-Request Load Benchmark + Multi-Format Redacted Report Exports (`csv`, `excel`, `pdf_html`, `json`) verified**, `8 / 8` TypeScript workspace typechecks passing (incl. 12-screen Expo SDK 52 React Native mobile app), `2 / 2` Next.js 14.2.28 / React 18.3.1 production builds passing.
+> **Last Executed Run (24 Dec 2026 — Milestone 09):** **40 / 40 automated Vitest unit/PG16/HTTP tests passing across 14 test suites** (incl. zero mock controllers, `REP-05` multi-format export redaction, production `404` guard, and `complete-m09-endpoints.integration.test.ts` covering Auth `me`/`refresh`/`logout` revocation, Saved, Networking, Establishments, Directory, Guests/RSVP/Disclosure, Incidents/Surveys, Provider Overview, Support Tickets, and Moderation Decisions) + **Real Headless Google Chrome Playwright E2E (5 / 5 live interactive journeys passing with 0 uncaught runtime errors)** + **Cold-vs-Warm 400-Request Load Benchmark**, `8 / 8` TypeScript workspace typechecks passing (incl. 12 live-wired native Expo SDK 52 screens), `2 / 2` Next.js 14.2.28 / React 18.3.1 production builds passing, and **standalone Android 15 (API 35) APK built (`76.25 MB`)**.
 
 ---
 

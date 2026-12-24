@@ -23,11 +23,16 @@ export class EventsDbService {
           orderBy: { createdAt: 'desc' },
         })
       : [];
+    const channels = ws?.establishmentId
+      ? await this.prisma.connectedChannel.findMany({ where: { ownerEstablishmentId: ws.establishmentId } })
+      : [];
     return {
       isDevPreview: true,
       ownerUserId: owner?.id ?? null,
       workspaceId: ws?.id ?? null,
+      establishmentId: ws?.establishmentId ?? null,
       workspaceName: ws?.name ?? null,
+      channels,
       events,
     };
   }
@@ -240,6 +245,17 @@ export class EventsDbService {
         severity: params.severity,
         locationDetails: params.locationDetails,
         summary: params.summary,
+      },
+    });
+  }
+
+  async resolveIncident(incidentId: string, responderUserId: string, status: 'assigned' | 'escalated' | 'resolved' = 'resolved') {
+    return this.prisma.incident.update({
+      where: { id: incidentId },
+      data: {
+        responderUserId,
+        status,
+        resolvedAt: status === 'resolved' ? new Date() : null,
       },
     });
   }

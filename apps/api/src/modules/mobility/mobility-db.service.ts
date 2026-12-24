@@ -256,4 +256,14 @@ export class MobilityDbService {
 
     return { importedCount: imported.length, errorCount: errors.length, imported, errors };
   }
+
+  async getEventMobilitySummary(eventId: string) {
+    const [activities, travelSegments, accommodationBlocks, transfers] = await Promise.all([
+      this.prisma.itineraryActivity.findMany({ where: { eventId }, orderBy: { startsAt: 'asc' } }),
+      this.prisma.travelSegment.findMany({ where: { eventId }, include: { allocations: true }, orderBy: { departureAt: 'asc' } }),
+      this.prisma.accommodationBlock.findMany({ where: { eventId }, include: { allocations: true }, orderBy: { checkInDate: 'asc' } }),
+      this.prisma.transferLeg.findMany({ where: { eventId }, include: { assignments: true }, orderBy: { scheduledAt: 'asc' } }),
+    ]);
+    return { activities, travelSegments, accommodationBlocks, transfers };
+  }
 }

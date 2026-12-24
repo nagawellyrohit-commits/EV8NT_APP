@@ -287,4 +287,47 @@ export class WorkspacesDbService {
 
     return effective;
   }
+
+  listUserWorkspaces(userId?: string) {
+    return this.prisma.workspace.findMany({
+      where: userId ? { OR: [{ ownerUserId: userId }, { memberships: { some: { userId } } }] } : undefined,
+      include: { memberships: { include: { user: true } }, directoryRecords: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  listDirectory(workspaceId: string, recordType?: 'team' | 'client' | 'vendor') {
+    return this.prisma.directoryRecord.findMany({
+      where: { workspaceId, ...(recordType ? { recordType } : {}) },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  addDirectoryRecord(params: {
+    workspaceId: string;
+    recordType: 'team' | 'client' | 'vendor';
+    displayName: string;
+    mobileE164: string;
+    designation?: string;
+    accessState?: 'info_only' | 'pending_classification' | 'active';
+  }) {
+    return this.prisma.directoryRecord.create({
+      data: {
+        workspaceId: params.workspaceId,
+        recordType: params.recordType,
+        displayName: params.displayName.trim(),
+        mobileE164: params.mobileE164.replace(/\s+/g, ''),
+        designation: params.designation ?? null,
+        accessState: params.accessState ?? 'info_only',
+      },
+    });
+  }
+
+  listMembers(workspaceId: string) {
+    return this.prisma.workspaceMembership.findMany({
+      where: { workspaceId },
+      include: { user: true },
+      orderBy: { activatedAt: 'desc' },
+    });
+  }
 }

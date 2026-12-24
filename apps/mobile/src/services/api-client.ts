@@ -219,4 +219,108 @@ export class Ev8ntMobileApiClient {
       body: JSON.stringify(payload),
     });
   }
+
+  getGuestCompanion(token: string) {
+    return this.requestJson<{
+      guestName: string;
+      eventName: string;
+      rsvpStatus: string;
+      checkedIn: boolean;
+      seat: { seatSetNumber: string; seatSetName: string } | null;
+      roomNumber: string | null;
+    }>(`/v1/companion/${encodeURIComponent(token)}`);
+  }
+
+  recordGuestRsvp(token: string, rsvpStatus: 'accepted' | 'declined' | 'tentative') {
+    return this.requestJson(`/v1/companion/${encodeURIComponent(token)}/rsvp`, {
+      method: 'POST',
+      body: JSON.stringify({ rsvpStatus }),
+    });
+  }
+
+  getEstablishmentBySlug(slug: string) {
+    return this.requestJson<{
+      id: string;
+      displayName: string;
+      city: string | null;
+      serviceListings: Array<{ id: string; title: string; minCommercialValueInr: number; pricingBasis: string }>;
+    }>(`/v1/establishments/${encodeURIComponent(slug)}`);
+  }
+
+  listDirectory(workspaceId: string) {
+    return this.requestJson<Array<{ id: string; displayName: string; recordType: string; accessState: string }>>(
+      `/v1/workspaces/${encodeURIComponent(workspaceId)}/directory`,
+    );
+  }
+
+  addDirectoryRecord(
+    workspaceId: string,
+    payload: { recordType: 'team' | 'client' | 'vendor'; displayName: string; mobileE164: string },
+  ) {
+    return this.requestJson(`/v1/workspaces/${encodeURIComponent(workspaceId)}/directory`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  onboardViaPersonalQr(
+    workspaceId: string,
+    payload: {
+      actorUserId: string;
+      personalQrUri: string;
+      contextualRoleType: 'partner' | 'client' | 'vendor' | 'team';
+      permissions: string[];
+    },
+  ) {
+    return this.requestJson(`/v1/workspaces/${encodeURIComponent(workspaceId)}/members/onboard-qr`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getEventGovernance(eventId: string) {
+    return this.requestJson<{
+      licences: Array<{ id: string; licenceType: string; status: string }>;
+      incidents: Array<{ id: string; summary: string; status: string }>;
+      surveys: Array<{ id: string; title: string; isAnonymous: boolean }>;
+      closure: { archiveVersion: number } | null;
+    }>(`/v1/events/${encodeURIComponent(eventId)}/governance`);
+  }
+
+  upsertEventLicence(
+    eventId: string,
+    payload: { licenceType: string; status: 'pending' | 'obtained'; obtainedCopyMediaId?: string | null },
+  ) {
+    return this.requestJson(`/v1/events/${encodeURIComponent(eventId)}/licences`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  createIncident(eventId: string, payload: { severity: 'low' | 'medium' | 'high' | 'critical'; locationDetails: string; summary: string }) {
+    return this.requestJson(`/v1/events/${encodeURIComponent(eventId)}/incidents`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listChatThreads(contextType: string, contextId: string) {
+    return this.requestJson<Array<{ id: string; messages: Array<{ id: string; bodyText: string }> }>>(
+      `/v1/chat/threads?contextType=${encodeURIComponent(contextType)}&contextId=${encodeURIComponent(contextId)}`,
+    );
+  }
+
+  postChatMessage(payload: { contextType: 'event' | 'workspace' | 'task'; contextId: string; senderUserId: string; bodyText: string; workspaceId?: string }) {
+    return this.requestJson(`/v1/chat/messages`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listWorkspaceCampaigns(workspaceId: string) {
+    return this.requestJson<{
+      templates: Array<{ id: string; name: string; channelType: string; metaApprovalStatus: string }>;
+      campaigns: Array<{ id: string; name: string; status: string }>;
+    }>(`/v1/campaigns/workspace/${encodeURIComponent(workspaceId)}`);
+  }
 }
