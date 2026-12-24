@@ -1,8 +1,33 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Modal,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
+  BriefcaseBusiness,
+  CalendarDays,
+  Compass,
+  Heart,
+  House,
+  LayoutDashboard,
+  ListTodo,
+  MessageSquareText,
+  MessagesSquare,
+  ScanLine,
+  Store,
+  UserCircle2,
+  X,
+} from 'lucide-react-native';
+import {
   EV8NT_NAVIGATION,
+  EV8NT_PALETTES,
   resolveTheme,
   type PaletteName,
   type SurfaceTreatment,
@@ -22,17 +47,31 @@ import { GuestCompanionScreen } from './screens/GuestCompanionScreen';
 import { GovernanceAndClosureScreen } from './screens/GovernanceAndClosureScreen';
 import { CampaignsAndChatScreen } from './screens/CampaignsAndChatScreen';
 
+const EV8NT_LOGO = require('../assets/images/ev8nt_logo_white.png');
+
 /**
  * EV8NT Native Expo React Native Application Root (Android & iOS)
- * Preserves DEC-01 Marketplace-First Navigation:
- * - Opens directly into Public Marketplace Home without mandatory login
- * - Bottom-right permanent switch: My Workspace <-> Marketplace
+ * Faithfully matches the approved EV8NT visual design system & Marketplace-first navigation.
  */
 export default function App() {
   const shell = useMemo(() => new MobileShellController(), []);
   const [domain, setDomain] = useState<ActiveDomain>('marketplace');
   const [mktTab, setMktTab] = useState<'home' | 'explore' | 'saved' | 'enquiries' | 'chat'>('home');
-  const [wsTab, setWsTab] = useState<'overview' | 'events' | 'scan' | 'tasks' | 'venue' | 'ops' | 'directory' | 'governance' | 'campaigns' | 'companion' | 'microsite' | 'theme'>('overview');
+  const [wsTab, setWsTab] = useState<
+    | 'overview'
+    | 'events'
+    | 'scan'
+    | 'tasks'
+    | 'venue'
+    | 'ops'
+    | 'directory'
+    | 'governance'
+    | 'campaigns'
+    | 'companion'
+    | 'microsite'
+    | 'theme'
+  >('overview');
+  const [profileSheetOpen, setProfileSheetOpen] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [palette, setPalette] = useState<PaletteName>('control');
   const [mode, setMode] = useState<ThemeMode>('light');
@@ -48,29 +87,138 @@ export default function App() {
   });
   const c = theme.colors;
 
+  const renderMktIcon = (id: string, color: string) => {
+    switch (id) {
+      case 'home':
+        return <House size={21} strokeWidth={1.85} color={color} />;
+      case 'explore':
+        return <Compass size={21} strokeWidth={1.85} color={color} />;
+      case 'saved':
+        return <Heart size={21} strokeWidth={1.85} color={color} />;
+      case 'enquiries':
+        return <MessageSquareText size={21} strokeWidth={1.85} color={color} />;
+      case 'chat':
+        return <MessagesSquare size={21} strokeWidth={1.85} color={color} />;
+      default:
+        return <BriefcaseBusiness size={21} strokeWidth={1.85} color={color} />;
+    }
+  };
+
+  const renderWsIcon = (id: string, color: string) => {
+    switch (id) {
+      case 'overview':
+        return <LayoutDashboard size={21} strokeWidth={1.85} color={color} />;
+      case 'events':
+        return <CalendarDays size={21} strokeWidth={1.85} color={color} />;
+      case 'scan':
+        return <ScanLine size={21} strokeWidth={1.85} color={color} />;
+      case 'tasks':
+        return <ListTodo size={21} strokeWidth={1.85} color={color} />;
+      default:
+        return <Store size={21} strokeWidth={1.85} color={color} />;
+    }
+  };
+
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.canvas }]}>
       <StatusBar style="light" />
+
+      {/* Authentic EV8NT Header: Original Wordmark Left + Clean Profile Icon Right */}
       <View style={[styles.header, { backgroundColor: c.header }]}>
-        <View>
-          <Text style={styles.brand}>EV8NT</Text>
-          <Text style={styles.sub}>
-            {domain === 'marketplace' ? 'Public Home · No Mandatory Login' : userSession ? userSession.fullName : 'My Workspace · Active PS'}
-          </Text>
-        </View>
         <Pressable
           onPress={() => {
-            if (domain === 'workspace') {
-              setWsTab((prev) => (prev === 'theme' ? 'overview' : 'theme'));
-            } else {
-              setShowAuth((s) => !s);
-            }
+            setShowAuth(false);
+            setDomain('marketplace');
+            setMktTab('home');
           }}
-          style={styles.hdrBtn}
         >
-          <Text style={styles.hdrBtnText}>{domain === 'workspace' ? (wsTab === 'theme' ? 'Back' : 'Theme & 136') : showAuth ? 'Close Auth' : 'OTP / PS'}</Text>
+          <Image source={EV8NT_LOGO} style={styles.logo} resizeMode="contain" />
+        </Pressable>
+
+        <Pressable
+          onPress={() => setProfileSheetOpen(true)}
+          accessibilityLabel="Account and Appearance"
+          style={styles.profileBtn}
+        >
+          <UserCircle2 size={28} strokeWidth={1.7} color="#FFFFFF" />
         </Pressable>
       </View>
+
+      {/* Clean Account & Appearance Sheet (keeps Theme & Auth out of consumer header) */}
+      <Modal
+        visible={profileSheetOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setProfileSheetOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setProfileSheetOpen(false)}>
+          <Pressable
+            style={[styles.modalCard, { backgroundColor: c.canvas, borderColor: c.divider }]}
+            onPress={() => {}}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: c.text }]}>Account &amp; Appearance</Text>
+              <Pressable onPress={() => setProfileSheetOpen(false)}>
+                <X size={20} color={c.muted} />
+              </Pressable>
+            </View>
+            <Text style={[styles.modalSub, { color: c.muted }]}>
+              {userSession ? `Signed in as ${userSession.fullName}` : 'Choose a theme palette or sign in to access your workspace.'}
+            </Text>
+
+            <View style={styles.modeRow}>
+              {(['light', 'dark'] as const).map((m) => (
+                <Pressable
+                  key={m}
+                  onPress={() => setMode(m)}
+                  style={[
+                    styles.modePill,
+                    {
+                      borderColor: mode === m ? c.accent : c.divider,
+                      backgroundColor: mode === m ? c.accent : 'transparent',
+                    },
+                  ]}
+                >
+                  <Text style={{ fontWeight: '700', fontSize: 13, color: mode === m ? '#FFFFFF' : c.text }}>
+                    {m === 'light' ? 'Light Mode' : 'Dark Mode'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.paletteRow}>
+              {(Object.keys(EV8NT_PALETTES) as PaletteName[]).map((p) => {
+                const swatch = EV8NT_PALETTES[p].light.accent;
+                return (
+                  <Pressable
+                    key={p}
+                    onPress={() => setPalette(p)}
+                    style={[
+                      styles.palettePill,
+                      { borderColor: palette === p ? swatch : c.divider },
+                    ]}
+                  >
+                    <View style={[styles.swatchDot, { backgroundColor: swatch }]} />
+                    <Text style={{ fontSize: 12, color: c.text, fontWeight: palette === p ? '700' : '500' }}>
+                      {p[0]!.toUpperCase() + p.slice(1)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              style={[styles.primaryBtn, { backgroundColor: c.accent }]}
+              onPress={() => {
+                setProfileSheetOpen(false);
+                setShowAuth(true);
+              }}
+            >
+              <Text style={styles.primaryBtnText}>{userSession ? 'Manage Account & Plan' : 'Sign In / Subscribe'}</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {domain === 'workspace' && !showAuth && (
         <ScrollView
@@ -85,14 +233,14 @@ export default function App() {
               ['events', 'Events'],
               ['tasks', 'Tasks'],
               ['scan', 'QR Scanner'],
-              ['venue', 'Venue & Mobility'],
-              ['ops', 'Extended Ops'],
+              ['venue', 'Venue & Travel'],
+              ['ops', 'Operations'],
               ['directory', 'Directory'],
-              ['campaigns', 'Campaigns & Chat'],
+              ['campaigns', 'Campaigns'],
               ['governance', 'Governance'],
               ['companion', 'Guest Pass'],
               ['microsite', 'Microsite'],
-              ['theme', 'Theme & 136'],
+              ['theme', 'Reports & Theme'],
             ] as const
           ).map(([id, label]) => (
             <Pressable
@@ -127,6 +275,7 @@ export default function App() {
           <MarketplaceHomeScreen
             theme={theme}
             activeTab={mktTab}
+            onSelectTab={(t) => setMktTab(t)}
             onOpenAuthCheckout={() => setShowAuth(true)}
           />
         ) : wsTab === 'scan' ? (
@@ -166,7 +315,7 @@ export default function App() {
         ) : wsTab === 'companion' ? (
           <GuestCompanionScreen
             theme={theme}
-            guestName="Riya Shah (Demo Guest)"
+            guestName="Riya Shah"
             eventName="EV8NT Leadership Summit 2026"
             companionToken="demo-guest-pass-riya"
             checkedIn={false}
@@ -204,16 +353,20 @@ export default function App() {
         )}
       </View>
 
-      {/* Permanent DEC-01 Bottom Bar */}
+      {/* Signature 6-Tab Marketplace / 5-Tab Workspace Bottom Navigation Bar */}
       <View style={[styles.bottomBar, { backgroundColor: c.canvas, borderTopColor: c.divider }]}>
         {domain === 'marketplace'
           ? EV8NT_NAVIGATION.marketplaceTabs.map((tab) => {
               const isSwitch = tab.id === 'workspace';
               const active = !isSwitch && mktTab === tab.id;
+              const tint = active || isSwitch ? c.accent : c.muted;
               return (
                 <Pressable
                   key={tab.id}
-                  style={[styles.tabBtn, isSwitch && { borderLeftWidth: 1, borderLeftColor: c.divider }]}
+                  style={[
+                    styles.tabBtn,
+                    isSwitch && { flex: 1.24, borderLeftWidth: 1, borderLeftColor: c.divider },
+                  ]}
                   onPress={() => {
                     setShowAuth(false);
                     if (isSwitch) {
@@ -224,7 +377,15 @@ export default function App() {
                     }
                   }}
                 >
-                  <Text style={[styles.tabLabel, { color: active || isSwitch ? c.accent : c.muted, fontWeight: active || isSwitch ? '700' : '500' }]}>
+                  {active && <View style={[styles.activeTopPill, { backgroundColor: c.accent }]} />}
+                  {renderMktIcon(tab.id, tint)}
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.tabLabel,
+                      { color: tint, fontWeight: active || isSwitch ? '700' : '500' },
+                    ]}
+                  >
                     {tab.label}
                   </Text>
                 </Pressable>
@@ -233,10 +394,14 @@ export default function App() {
           : EV8NT_NAVIGATION.workspaceTabs.map((tab) => {
               const isSwitch = tab.id === 'marketplace';
               const active = !isSwitch && wsTab === tab.id;
+              const tint = active || isSwitch ? c.accent : c.muted;
               return (
                 <Pressable
                   key={tab.id}
-                  style={[styles.tabBtn, isSwitch && { borderLeftWidth: 1, borderLeftColor: c.divider }]}
+                  style={[
+                    styles.tabBtn,
+                    isSwitch && { borderLeftWidth: 1, borderLeftColor: c.divider },
+                  ]}
                   onPress={() => {
                     if (isSwitch) {
                       setDomain('marketplace');
@@ -246,7 +411,15 @@ export default function App() {
                     }
                   }}
                 >
-                  <Text style={[styles.tabLabel, { color: active || isSwitch ? c.accent : c.muted, fontWeight: active || isSwitch ? '700' : '500' }]}>
+                  {active && <View style={[styles.activeTopPill, { backgroundColor: c.accent }]} />}
+                  {renderWsIcon(tab.id, tint)}
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.tabLabel,
+                      { color: tint, fontWeight: active || isSwitch ? '700' : '500' },
+                    ]}
+                  >
                     {tab.label}
                   </Text>
                 </Pressable>
@@ -259,15 +432,82 @@ export default function App() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: { paddingHorizontal: 20, paddingVertical: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  brand: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', letterSpacing: 1 },
-  sub: { color: '#E7A8C1', fontSize: 11.5 },
-  hdrBtn: { backgroundColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  hdrBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  header: {
+    height: 60,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  logo: { width: 96, height: 34 },
+  profileBtn: { padding: 4 },
   subNav: { maxHeight: 44, borderBottomWidth: 1 },
   subChip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   body: { flex: 1 },
-  bottomBar: { height: 68, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center' },
-  tabBtn: { flex: 1, height: '100%', justifyContent: 'center', alignItems: 'center' },
-  tabLabel: { fontSize: 10.5 },
+  bottomBar: {
+    height: 68,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tabBtn: {
+    flex: 1,
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 3,
+    position: 'relative',
+  },
+  activeTopPill: {
+    position: 'absolute',
+    top: 0,
+    width: 28,
+    height: 3,
+    borderRadius: 999,
+  },
+  tabLabel: { fontSize: 10 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(32,20,26,0.52)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 20,
+    gap: 14,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  modalTitle: { fontSize: 18, fontWeight: '700' },
+  modalSub: { fontSize: 13, lineHeight: 18 },
+  modeRow: { flexDirection: 'row', gap: 10 },
+  modePill: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  paletteRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  palettePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1.25,
+  },
+  swatchDot: { width: 11, height: 11, borderRadius: 6 },
+  primaryBtn: {
+    paddingVertical: 13,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
 });
