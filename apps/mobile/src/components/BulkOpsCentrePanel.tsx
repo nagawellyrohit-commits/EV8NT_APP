@@ -248,11 +248,14 @@ export function BulkOpsCentrePanel(props: {
                   onPress={() => toggleCol(h)}
                   style={[
                     styles.colPill,
-                    { borderColor: on ? c.accent : c.divider, backgroundColor: on ? '#F0E3E8' : 'transparent' },
+                    {
+                      borderColor: on ? c.accent : c.divider,
+                      backgroundColor: on ? (mode === 'dark' ? '#3B2432' : '#F0E3E8') : 'transparent',
+                    },
                   ]}
                 >
                   {on ? <Check size={12} color={c.accent} strokeWidth={2.8} /> : null}
-                  <Text style={{ fontSize: 11.5, fontWeight: '600', color: on ? '#30272D' : c.muted }}>{h}</Text>
+                  <Text style={{ fontSize: 11.5, fontWeight: '600', color: on ? c.text : c.muted }}>{h}</Text>
                 </Pressable>
               );
             })}

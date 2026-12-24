@@ -230,21 +230,39 @@ export function ApprovedResultsScreen(props: {
         <Pressable
           onPress={() => setViewMode('list')}
           accessibilityLabel="List View"
-          style={[styles.iconBox, { borderColor: c.divider, backgroundColor: viewMode === 'list' ? '#F0E3E8' : c.canvas }]}
+          style={[
+            styles.iconBox,
+            {
+              borderColor: viewMode === 'list' ? c.accent : c.divider,
+              backgroundColor: viewMode === 'list' ? (props.theme.mode === 'dark' ? '#3B2432' : '#F0E3E8') : c.canvas,
+            },
+          ]}
         >
           <List size={17} strokeWidth={1.9} color={viewMode === 'list' ? c.accent : c.muted} />
         </Pressable>
         <Pressable
           onPress={() => setViewMode('grid')}
           accessibilityLabel="Grid View"
-          style={[styles.iconBox, { borderColor: c.divider, backgroundColor: viewMode === 'grid' ? '#F0E3E8' : c.canvas }]}
+          style={[
+            styles.iconBox,
+            {
+              borderColor: viewMode === 'grid' ? c.accent : c.divider,
+              backgroundColor: viewMode === 'grid' ? (props.theme.mode === 'dark' ? '#3B2432' : '#F0E3E8') : c.canvas,
+            },
+          ]}
         >
           <LayoutGrid size={17} strokeWidth={1.9} color={viewMode === 'grid' ? c.accent : c.muted} />
         </Pressable>
         <Pressable
           onPress={() => setViewMode('map')}
           accessibilityLabel="Map View"
-          style={[styles.iconBox, { borderColor: c.divider, backgroundColor: viewMode === 'map' ? '#F0E3E8' : c.canvas }]}
+          style={[
+            styles.iconBox,
+            {
+              borderColor: viewMode === 'map' ? c.accent : c.divider,
+              backgroundColor: viewMode === 'map' ? (props.theme.mode === 'dark' ? '#3B2432' : '#F0E3E8') : c.canvas,
+            },
+          ]}
         >
           <MapPin size={17} strokeWidth={1.9} color={viewMode === 'map' ? c.accent : c.muted} />
         </Pressable>
@@ -254,14 +272,14 @@ export function ApprovedResultsScreen(props: {
         <ActivityIndicator color={c.accent} style={{ marginVertical: 20 }} />
       ) : viewMode === 'map' ? (
         <View style={{ gap: 12 }}>
-          <View style={[styles.mapCard, { borderColor: c.divider, backgroundColor: '#F3EFEA' }]}>
+          <View style={[styles.mapCard, { borderColor: c.divider, backgroundColor: props.theme.mode === 'dark' ? '#251E23' : '#F3EFEA' }]}>
             <Svg width="100%" height={270} viewBox="0 0 340 270">
-              <Rect x={0} y={0} width={340} height={270} rx={12} fill="#EFECE6" />
-              <Path d="M0,185 C80,150 130,210 210,165 C270,130 300,150 340,120 L340,270 L0,270 Z" fill="#DDE9F0" />
-              <Line x1={20} y1={82} x2={320} y2={62} stroke="#DFD8CF" strokeWidth={3} />
-              <Line x1={70} y1={10} x2={125} y2={250} stroke="#DFD8CF" strokeWidth={2.5} />
-              <Line x1={220} y1={10} x2={255} y2={230} stroke="#DFD8CF" strokeWidth={2.5} />
-              <SvgText x={16} y={24} fontSize={11} fontWeight="bold" fill="#685E64">
+              <Rect x={0} y={0} width={340} height={270} rx={12} fill={props.theme.mode === 'dark' ? '#251E23' : '#EFECE6'} />
+              <Path d="M0,185 C80,150 130,210 210,165 C270,130 300,150 340,120 L340,270 L0,270 Z" fill={props.theme.mode === 'dark' ? '#1E2C38' : '#DDE9F0'} />
+              <Line x1={20} y1={82} x2={320} y2={62} stroke={props.theme.mode === 'dark' ? '#3B3238' : '#DFD8CF'} strokeWidth={3} />
+              <Line x1={70} y1={10} x2={125} y2={250} stroke={props.theme.mode === 'dark' ? '#3B3238' : '#DFD8CF'} strokeWidth={2.5} />
+              <Line x1={220} y1={10} x2={255} y2={230} stroke={props.theme.mode === 'dark' ? '#3B3238' : '#DFD8CF'} strokeWidth={2.5} />
+              <SvgText x={16} y={24} fontSize={11} fontWeight="bold" fill={props.theme.mode === 'dark' ? '#CABBC5' : '#685E64'}>
                 {filterCity === 'All Cities' ? 'Regional Service Coverage Map' : `${filterCity} Coverage Map`}
               </SvgText>
               {filtered.map((item, idx) => {

@@ -13,17 +13,26 @@
         "simulator": true
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://10.0.2.2:4000"
+        "EXPO_PUBLIC_API_URL": "http://127.0.0.1:4000"
       }
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "ios": {
+        "distribution": "internal"
+      },
+      "env": {
+        "EV8NT_PROD_BUILD": "false"
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EV8NT_PROD_BUILD": "true"
+      }
     }
   }
 }

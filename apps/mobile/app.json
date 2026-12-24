@@ -28,8 +28,16 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "asia.thestorytellers.ev8nt",
+      "buildNumber": "2",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
-        "NSCameraUsageDescription": "Allow EV8NT to scan Guest, Personal, and Named Activity QR codes."
+        "CFBundleDisplayName": "EV8NT",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "Allow EV8NT to scan Guest, Personal, and Named Activity QR codes.",
+        "NSPhotoLibraryUsageDescription": "Allow EV8NT to attach timestamped task evidence, licence copies, artwork, and portfolio media.",
+        "NSPhotoLibraryAddUsageDescription": "Allow EV8NT to save exported reports and QR credentials to your photo library."
       }
     },
     "android": {
@@ -45,7 +53,7 @@
       ]
     },
     "extra": {
-      "apiBaseUrl": "http://10.0.2.2:4000",
+      "apiBaseUrl": "http://127.0.0.1:4000",
       "navigationMode": "DEC-01-MARKETPLACE-FIRST"
     }
   }

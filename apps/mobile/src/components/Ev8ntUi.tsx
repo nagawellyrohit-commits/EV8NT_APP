@@ -366,7 +366,7 @@ export function EmptyState(props: {
   const { colors: c } = props.theme;
   return (
     <View style={[styles.emptyBox, { borderColor: c.divider }]}>
-      <View style={[styles.emptyIconCircle, { backgroundColor: '#F0E3E8' }]}>{props.icon}</View>
+      <View style={[styles.emptyIconCircle, { backgroundColor: props.theme.mode === 'dark' ? '#3B2432' : '#F0E3E8' }]}>{props.icon}</View>
       <Text style={[styles.emptyTitle, { color: c.text }]}>{props.title}</Text>
       <Text style={[styles.emptyMsg, { color: c.muted }]}>{props.message}</Text>
       {props.actionLabel && props.onAction ? (
@@ -487,8 +487,19 @@ export function RetryableErrorBanner(props: {
   if (!props.message) return null;
   const { colors: c } = props.theme;
   return (
-    <View style={[styles.feedbackBanner, { borderColor: c.error, backgroundColor: '#FCEAEA', flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
-      <Text style={[styles.feedbackText, { color: c.error, flex: 1 }]}>{props.message}</Text>
+    <View
+      style={[
+        styles.feedbackBanner,
+        {
+          borderColor: c.error,
+          backgroundColor: props.theme.mode === 'dark' ? '#3F1F23' : '#FCEAEA',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+        },
+      ]}
+    >
+      <Text style={[styles.feedbackText, { color: props.theme.mode === 'dark' ? '#F8F1F5' : c.error, flex: 1 }]}>{props.message}</Text>
       <Pressable onPress={props.onRetry} style={[styles.retryPill, { backgroundColor: c.error }]}>
         <RefreshCw size={12} color="#FFFFFF" />
         <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Retry</Text>

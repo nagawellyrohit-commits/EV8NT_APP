@@ -121,13 +121,16 @@ export function ApprovedCompareScreen(props: {
               onPress={() => toggleVenue(v)}
               style={[
                 styles.pickerRow,
-                { borderColor: active ? c.accent : c.divider, backgroundColor: active ? '#F6EFF2' : 'transparent' },
+                {
+                  borderColor: active ? c.accent : c.divider,
+                  backgroundColor: active ? (props.theme.mode === 'dark' ? '#362630' : '#F6EFF2') : 'transparent',
+                },
               ]}
             >
               <Image source={v.image} style={styles.pickerThumb} />
               <View style={{ flex: 1 }}>
-                <Text style={{ color: '#30272D', fontWeight: '700', fontSize: 14 }}>{v.name}</Text>
-                <Text style={{ color: '#685E64', fontSize: 12 }}>
+                <Text style={{ color: c.text, fontWeight: '700', fontSize: 14 }}>{v.name}</Text>
+                <Text style={{ color: c.muted, fontSize: 12 }}>
                   {v.city} · {v.capacityNum} Guests · {compactFee(v.minInr)}
                 </Text>
               </View>

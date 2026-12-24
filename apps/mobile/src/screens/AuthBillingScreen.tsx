@@ -574,7 +574,15 @@ export function AuthBillingScreen(props: {
                 </Text>
                 <Pressable
                   onPress={() => setPlayingDocId(isPlaying ? null : doc.id)}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: '#F0E3E8' }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    backgroundColor: props.theme.mode === 'dark' ? '#3B2432' : '#F0E3E8',
+                  }}
                 >
                   {isPlaying ? <Pause size={12} color={c.accent} /> : <Play size={12} color={c.accent} />}
                   <Text style={{ fontSize: 11, fontWeight: '700', color: c.accent }}>{isPlaying ? 'Pause' : 'Audio'}</Text>

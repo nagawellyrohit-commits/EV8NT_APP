@@ -325,11 +325,11 @@ export default function App() {
                     styles.modePill,
                     {
                       borderColor: apiTarget === url ? c.accent : c.divider,
-                      backgroundColor: apiTarget === url ? '#F0E3E8' : 'transparent',
+                      backgroundColor: apiTarget === url ? (mode === 'dark' ? '#3B2432' : '#F0E3E8') : 'transparent',
                     },
                   ]}
                 >
-                  <Text style={{ fontWeight: '700', fontSize: 11.5, color: apiTarget === url ? '#30272D' : c.text }}>
+                  <Text style={{ fontWeight: '700', fontSize: 11.5, color: apiTarget === url ? c.text : c.muted }}>
                     {label}
                   </Text>
                 </Pressable>
