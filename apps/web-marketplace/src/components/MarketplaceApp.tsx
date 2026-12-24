@@ -324,9 +324,25 @@ export function MarketplaceApp() {
             <h1 style={{ margin: '0 0 8px', fontSize: 22, fontWeight: 700 }}>
               {activeTab === 'workspace' ? 'My Workspace (Active PS Required)' : 'Contextual Chat (Active PS & Accepted Contact Required)'}
             </h1>
-            <p style={{ color: c.muted, fontSize: 13.5 }}>
+            <p style={{ color: c.muted, fontSize: 13.5, marginBottom: 16 }}>
               Requires verified mobile OTP identity, personal acceptance of current Legal Terms (LBS-R04), and active Primary Subscription (₹4,248/yr via UPI QR).
             </p>
+            {activeTab === 'workspace' && (
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <Link
+                  href="/workspace"
+                  style={{ backgroundColor: c.accent, color: '#FFFFFF', textDecoration: 'none', padding: '12px 18px', borderRadius: 10, fontWeight: 700, fontSize: 13.5 }}
+                >
+                  Open Interactive Workspace Preview (Dev Subscriber) →
+                </Link>
+                <Link
+                  href="/g/demo-guest-pass-riya"
+                  style={{ border: `1px solid ${c.divider}`, color: c.text, textDecoration: 'none', padding: '12px 18px', borderRadius: 10, fontWeight: 600, fontSize: 13.5 }}
+                >
+                  Open Zero-Install Guest Companion Demo →
+                </Link>
+              </div>
+            )}
           </section>
         )}
       </main>

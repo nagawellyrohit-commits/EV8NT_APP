@@ -22,7 +22,18 @@ export class ReportsDbController {
     @Param('reportId') reportId: string,
     @Query('eventId') eventId?: string,
     @Query('workspaceId') workspaceId?: string,
+    @Query('userId') userId?: string,
+    @Query('vendorUserId') vendorUserId?: string,
+    @Query('establishmentId') establishmentId?: string,
+    @Query('companionToken') companionToken?: string,
   ) {
-    return this.reportsDb.executeCanonicalReport(reportId, { eventId, workspaceId });
+    return this.reportsDb.executeCanonicalReport(reportId, {
+      eventId,
+      workspaceId,
+      userId,
+      vendorUserId,
+      establishmentId,
+      companionToken,
+    });
   }
 }

@@ -9,7 +9,8 @@
     "test": "vitest run",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "seed:master": "tsx prisma/seed-master-admin.ts"
+    "seed:master": "tsx prisma/seed-master-admin.ts",
+    "seed:dev": "tsx prisma/seed-dev-preview.ts"
   },
   "dependencies": {
     "@ev8nt/contracts": "workspace:*",

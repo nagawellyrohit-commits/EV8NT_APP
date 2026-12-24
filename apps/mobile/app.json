@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "EV8NT",
+    "slug": "ev8nt-mobile",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "scheme": "ev8nt",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#302129"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "asia.thestorytellers.ev8nt"
+    },
+    "android": {
+      "package": "asia.thestorytellers.ev8nt",
+      "adaptiveIcon": {
+        "backgroundColor": "#302129"
+      }
+    },
+    "extra": {
+      "apiBaseUrl": "http://localhost:4000",
+      "navigationMode": "DEC-01-MARKETPLACE-FIRST"
+    }
+  }
+}

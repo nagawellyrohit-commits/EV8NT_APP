@@ -893,3 +893,261 @@ model AuditLog {
   @@index([domain, createdAt])
   @@map("audit_logs")
 }
+
+// ============================================================
+// MILESTONE 04 EXPANSION — MOBILITY, EXTENDED OPS, CAMPAIGNS & TELEMETRY
+// ============================================================
+
+model TravelSegment {
+  id               String             @id @default(uuid())
+  eventId          String             @map("event_id")
+  name             String
+  mode             String             // flight | train | road | charter
+  origin           String
+  destination      String
+  departureAt      DateTime           @map("departure_at")
+  arrivalAt        DateTime           @map("arrival_at")
+  externalRef      String?            @map("external_ref")
+  plannedCapacity  Int                @default(0) @map("planned_capacity")
+  status           String             @default("scheduled") // scheduled | amended | cancelled
+  createdAt        DateTime           @default(now()) @map("created_at")
+
+  allocations      TravelAllocation[]
+
+  @@index([eventId])
+  @@map("travel_segments")
+}
+
+model TravelAllocation {
+  id                  String        @id @default(uuid())
+  segmentId           String        @map("segment_id")
+  eventRegistrationId String        @map("event_registration_id")
+  ticketStatus        String        @default("pending") // pending | issued | mapped | published | unmatched
+  boardingConfirmed   Boolean       @default(false) @map("boarding_confirmed")
+  exceptionNotes      String?       @map("exception_notes")
+  createdAt           DateTime      @default(now()) @map("created_at")
+
+  segment             TravelSegment @relation(fields: [segmentId], references: [id])
+
+  @@unique([segmentId, eventRegistrationId])
+  @@map("travel_allocations")
+}
+
+model AccommodationBlock {
+  id            String           @id @default(uuid())
+  eventId       String           @map("event_id")
+  propertyName  String           @map("property_name")
+  roomCategory  String           @map("room_category")
+  checkInDate   DateTime         @map("check_in_date")
+  checkOutDate  DateTime         @map("check_out_date")
+  reservedRooms Int              @map("reserved_rooms")
+  releasedRooms Int              @default(0) @map("released_rooms")
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  allocations   RoomAllocation[]
+
+  @@index([eventId])
+  @@map("accommodation_blocks")
+}
+
+model RoomAllocation {
+  id                  String             @id @default(uuid())
+  blockId             String             @map("block_id")
+  eventRegistrationId String             @map("event_registration_id")
+  roomNumber          String?            @map("room_number")
+  voucherRef          String?            @map("voucher_ref")
+  disclosedToGuest    Boolean            @default(false) @map("disclosed_to_guest")
+  stayStatus          String             @default("allocated") // allocated | checked_in | checked_out | conflict
+  createdAt           DateTime           @default(now()) @map("created_at")
+
+  block               AccommodationBlock @relation(fields: [blockId], references: [id])
+
+  @@index([blockId, eventRegistrationId])
+  @@map("room_allocations")
+}
+
+model TransferLeg {
+  id              String               @id @default(uuid())
+  eventId         String               @map("event_id")
+  legName         String               @map("leg_name")
+  pickupLocation  String               @map("pickup_location")
+  dropLocation    String               @map("drop_location")
+  scheduledAt     DateTime             @map("scheduled_at")
+  vehicleLabel    String?              @map("vehicle_label")
+  driverName      String?              @map("driver_name")
+  driverMobile    String?              @map("driver_mobile")
+  seatCapacity    Int                  @default(4) @map("seat_capacity")
+  luggageCapacity Int                  @default(4) @map("luggage_capacity")
+  delayMinutes    Int                  @default(0) @map("delay_minutes")
+  status          String               @default("scheduled") // scheduled | en_route | completed | delayed | conflict
+  createdAt       DateTime             @default(now()) @map("created_at")
+
+  assignments     TransferAssignment[]
+
+  @@index([eventId])
+  @@map("transfer_legs")
+}
+
+model TransferAssignment {
+  id                  String      @id @default(uuid())
+  legId               String      @map("leg_id")
+  eventRegistrationId String      @map("event_registration_id")
+  boardingStatus      String      @default("assigned") // assigned | boarded | missed | notified
+  createdAt           DateTime    @default(now()) @map("created_at")
+
+  leg                 TransferLeg @relation(fields: [legId], references: [id])
+
+  @@unique([legId, eventRegistrationId])
+  @@map("transfer_assignments")
+}
+
+model VendorRequirement {
+  id                    String    @id @default(uuid())
+  workspaceId           String    @map("workspace_id")
+  eventId               String    @map("event_id")
+  vendorUserId          String?   @map("vendor_user_id")
+  vendorName            String    @map("vendor_name")
+  category              String
+  title                 String
+  externalDocS3Key      String?   @map("external_doc_s3_key")
+  informationalDocState String    @default("none") @map("informational_doc_state") // none | approve | negotiate | disapprove
+  recordedAmountInr     Int?      @map("recorded_amount_inr")
+  deliveryStatus        String    @default("assigned") // assigned | delivered | accepted | issue
+  evidenceMediaId       String?   @map("evidence_media_id")
+  dueAt                 DateTime  @map("due_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  @@index([eventId, vendorUserId])
+  @@map("vendor_requirements")
+}
+
+model InventoryItem {
+  id          String              @id @default(uuid())
+  workspaceId String              @map("workspace_id")
+  eventId     String?             @map("event_id")
+  name        String
+  category    String
+  unit        String
+  station     String?
+  openingQty  Int                 @map("opening_qty")
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  movements   InventoryMovement[]
+
+  @@index([workspaceId, eventId])
+  @@map("inventory_items")
+}
+
+model InventoryMovement {
+  id              String        @id @default(uuid())
+  itemId          String        @map("item_id")
+  movementType    String        @map("movement_type") // reserve | dispatch | receive | issue | consume | return_reusable | damaged | missing
+  quantity        Int
+  vendorUserId    String?       @map("vendor_user_id")
+  physicalCount   Int?          @map("physical_count")
+  evidenceMediaId String?       @map("evidence_media_id")
+  notes           String?
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  item            InventoryItem @relation(fields: [itemId], references: [id])
+
+  @@index([itemId, movementType])
+  @@map("inventory_movements")
+}
+
+model ArtistEngagement {
+  id                String   @id @default(uuid())
+  eventId           String   @map("event_id")
+  activityId        String?  @map("activity_id")
+  artistName        String   @map("artist_name")
+  coordinatorUserId String   @map("coordinator_user_id")
+  riderReady        Boolean  @default(false) @map("rider_ready")
+  techReady         Boolean  @default(false) @map("tech_ready")
+  hospitalityReady  Boolean  @default(false) @map("hospitality_ready")
+  rehearsalDone     Boolean  @default(false) @map("rehearsal_done")
+  deliverablesJson  Json     @default("[]") @map("deliverables_json")
+  status            String   @default("confirmed") // confirmed | ready | performed | cancelled
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@index([eventId])
+  @@map("artist_engagements")
+}
+
+model HospitalityMealOrder {
+  id                  String   @id @default(uuid())
+  eventId             String   @map("event_id")
+  mealSessionName     String   @map("meal_session_name")
+  station             String
+  eventRegistrationId String?  @map("event_registration_id")
+  menuItem            String?  @map("menu_item")
+  dietaryPreference   String?  @map("dietary_preference")
+  orderStatus         String   @default("allocated") // allocated | received | preparing | served | cancelled
+  serviceException    String?  @map("service_exception")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  @@index([eventId, mealSessionName])
+  @@map("hospitality_meal_orders")
+}
+
+model CommunicationTemplate {
+  id                 String   @id @default(uuid())
+  workspaceId        String   @map("workspace_id")
+  channelType        String   @map("channel_type") // whatsapp | email
+  name               String
+  subject            String?
+  bodyContent        String   @map("body_content")
+  isHtml             Boolean  @default(false) @map("is_html")
+  metaApprovalStatus String   @default("not_applicable") @map("meta_approval_status") // not_applicable | pending | approved | rejected
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  @@index([workspaceId, channelType])
+  @@map("communication_templates")
+}
+
+model CommunicationCampaign {
+  id             String                 @id @default(uuid())
+  workspaceId    String                 @map("workspace_id")
+  eventId        String?                @map("event_id")
+  channelId      String                 @map("channel_id")
+  templateId     String                 @map("template_id")
+  name           String
+  audienceType   String                 @default("static") @map("audience_type") // static | dynamic
+  triggerType    String                 @default("manual") @map("trigger_type") // manual | scheduled | rsvp_confirmed | checkin_completed
+  scheduledAt    DateTime?              @map("scheduled_at")
+  status         String                 @default("draft") // draft | scheduled | dispatching | completed | failed
+  createdAt      DateTime               @default(now()) @map("created_at")
+
+  recipientLogs  CampaignRecipientLog[]
+
+  @@index([workspaceId, eventId])
+  @@map("communication_campaigns")
+}
+
+model CampaignRecipientLog {
+  id             String                @id @default(uuid())
+  campaignId     String                @map("campaign_id")
+  recipientRef   String                @map("recipient_ref")
+  dynamicQrLink  String?               @map("dynamic_qr_link")
+  deliveryStatus String                @default("queued") // queued | accepted | sent | delivered | read | clicked | replied | failed
+  failureReason  String?               @map("failure_reason")
+  sentAt         DateTime?             @map("sent_at")
+  createdAt      DateTime              @default(now()) @map("created_at")
+
+  campaign       CommunicationCampaign @relation(fields: [campaignId], references: [id])
+
+  @@index([campaignId, deliveryStatus])
+  @@map("campaign_recipient_logs")
+}
+
+model DiscoveryTelemetryEvent {
+  id              String   @id @default(uuid())
+  eventType       String   @map("event_type") // search_query | search_zero_result | profile_view | service_view | portfolio_view
+  establishmentId String?  @map("establishment_id")
+  serviceId       String?  @map("service_id")
+  categorySlug    String?  @map("category_slug")
+  city            String?
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([eventType, establishmentId, categorySlug])
+  @@map("discovery_telemetry_events")
+}

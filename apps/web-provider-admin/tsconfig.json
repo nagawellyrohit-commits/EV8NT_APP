@@ -7,6 +7,12 @@
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "noEmit": true,
     "incremental": true,
+    "baseUrl": ".",
+    "paths": {
+      "@ev8nt/contracts": ["../../packages/contracts/src/index.ts"],
+      "@ev8nt/design-tokens": ["../../packages/design-tokens/src/index.ts"],
+      "@ev8nt/report-specs": ["../../packages/report-specs/src/index.ts"]
+    },
     "plugins": [{ "name": "next" }]
   },
   "include": ["next-env.d.ts", "src/**/*.ts", "src/**/*.tsx"]

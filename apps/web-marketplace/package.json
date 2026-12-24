@@ -10,6 +10,8 @@
   "dependencies": {
     "@ev8nt/contracts": "workspace:*",
     "@ev8nt/design-tokens": "workspace:*",
+    "@ev8nt/report-specs": "workspace:*",
+    "@ev8nt/venue-engine": "workspace:*",
     "lucide-react": "^0.469.0",
     "next": "^15.1.3",
     "react": "^19.0.0",

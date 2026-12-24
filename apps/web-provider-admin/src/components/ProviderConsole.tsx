@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { EV8NT_PALETTES } from '@ev8nt/design-tokens';
-import { getReportsForRoleFamily } from '@ev8nt/report-specs';
+import { CANONICAL_REPORTS, getReportsForRoleFamily } from '@ev8nt/report-specs';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -15,7 +15,7 @@ interface LiveReportExecution {
 
 export function ProviderConsole() {
   const theme = EV8NT_PALETTES.control.light;
-  const [section, setSection] = useState<'overview' | 'provider_reports' | 'marketplace_reports' | 'exceptional_access'>('overview');
+  const [section, setSection] = useState<'overview' | 'provider_reports' | 'marketplace_reports' | 'all_136' | 'exceptional_access'>('overview');
   const [liveResults, setLiveResults] = useState<Record<string, LiveReportExecution>>({});
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [apiStatus, setApiStatus] = useState<'checking' | 'connected' | 'offline'>('checking');
@@ -59,6 +59,7 @@ export function ProviderConsole() {
               ['overview', 'Governance Overview'],
               ['provider_reports', `Provider Reports (${pReports.length})`],
               ['marketplace_reports', `Marketplace Admin (${mReports.length})`],
+              ['all_136', `All Canonical Reports (${CANONICAL_REPORTS.length})`],
               ['exceptional_access', 'Exceptional Access (Audited)'],
             ] as const
           ).map(([id, label]) => (
@@ -113,13 +114,17 @@ export function ProviderConsole() {
               </div>
             </>
           )}
-          {(section === 'provider_reports' || section === 'marketplace_reports') && (
+          {(section === 'provider_reports' || section === 'marketplace_reports' || section === 'all_136') && (
             <>
               <h1 style={{ marginTop: 0, fontSize: 24 }}>
-                {section === 'provider_reports' ? 'Provider Administration Reports (P01–P30)' : 'Marketplace Administration Reports (M01–M12)'}
+                {section === 'provider_reports'
+                  ? 'Provider Administration Reports (P01–P30)'
+                  : section === 'marketplace_reports'
+                    ? 'Marketplace Administration Reports (M01–M12)'
+                    : `Complete Canonical Catalogue (${CANONICAL_REPORTS.length} Reports · incl. U06)`}
               </h1>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-                {(section === 'provider_reports' ? pReports : mReports).map((r) => {
+                {(section === 'provider_reports' ? pReports : section === 'marketplace_reports' ? mReports : CANONICAL_REPORTS).map((r) => {
                   const live = liveResults[r.id];
                   return (
                     <div key={r.id} style={{ border: `1px solid ${theme.divider}`, borderRadius: 10, padding: 14 }}>
