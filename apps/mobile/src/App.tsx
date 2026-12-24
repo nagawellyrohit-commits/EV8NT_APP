@@ -16,6 +16,11 @@ import { LiveQrScannerScreen } from './screens/LiveQrScannerScreen';
 import { ReportsAndThemeScreen } from './screens/ReportsAndThemeScreen';
 import { MobilityAndVenueScreen } from './screens/MobilityAndVenueScreen';
 import { ExtendedOpsCampaignsScreen } from './screens/ExtendedOpsCampaignsScreen';
+import { BusinessMicrositeScreen } from './screens/BusinessMicrositeScreen';
+import { WorkspaceDirectoryHierarchyScreen } from './screens/WorkspaceDirectoryHierarchyScreen';
+import { GuestCompanionScreen } from './screens/GuestCompanionScreen';
+import { GovernanceAndClosureScreen } from './screens/GovernanceAndClosureScreen';
+import { CampaignsAndChatScreen } from './screens/CampaignsAndChatScreen';
 
 /**
  * EV8NT Native Expo React Native Application Root (Android & iOS)
@@ -27,7 +32,7 @@ export default function App() {
   const shell = useMemo(() => new MobileShellController(), []);
   const [domain, setDomain] = useState<ActiveDomain>('marketplace');
   const [mktTab, setMktTab] = useState<'home' | 'explore' | 'saved' | 'enquiries' | 'chat'>('home');
-  const [wsTab, setWsTab] = useState<'overview' | 'events' | 'scan' | 'tasks' | 'venue' | 'ops' | 'theme'>('overview');
+  const [wsTab, setWsTab] = useState<'overview' | 'events' | 'scan' | 'tasks' | 'venue' | 'ops' | 'directory' | 'governance' | 'campaigns' | 'companion' | 'microsite' | 'theme'>('overview');
   const [showAuth, setShowAuth] = useState(false);
   const [palette, setPalette] = useState<PaletteName>('control');
   const [mode, setMode] = useState<ThemeMode>('light');
@@ -100,6 +105,35 @@ export default function App() {
             theme={theme}
             workspaceId="dev-workspace-001"
             eventId="demo-event-001"
+          />
+        ) : wsTab === 'directory' ? (
+          <WorkspaceDirectoryHierarchyScreen theme={theme} />
+        ) : wsTab === 'governance' ? (
+          <GovernanceAndClosureScreen theme={theme} />
+        ) : wsTab === 'campaigns' ? (
+          <CampaignsAndChatScreen theme={theme} />
+        ) : wsTab === 'companion' ? (
+          <GuestCompanionScreen
+            theme={theme}
+            guestName="Riya Shah (Demo Guest)"
+            eventName="EV8NT Leadership Summit 2026"
+            companionToken="demo-guest-pass-riya"
+            checkedIn={false}
+            hostReleasedSeat={false}
+            roomDisclosed={false}
+          />
+        ) : wsTab === 'microsite' ? (
+          <BusinessMicrositeScreen
+            theme={theme}
+            establishmentName="Grand Meridian Ballroom"
+            slug="grand-meridian-ballroom"
+            city="Mumbai"
+            minInr={500000}
+            basis="Event"
+            onRaiseEnquiry={() => {
+              setDomain('marketplace');
+              setMktTab('enquiries');
+            }}
           />
         ) : wsTab === 'theme' ? (
           <ReportsAndThemeScreen

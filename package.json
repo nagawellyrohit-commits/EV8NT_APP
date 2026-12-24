@@ -19,6 +19,7 @@
     "db:seed:master": "pnpm --filter @ev8nt/api seed:master"
   },
   "devDependencies": {
+    "playwright-core": "^1.50.0",
     "turbo": "^2.3.3",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"

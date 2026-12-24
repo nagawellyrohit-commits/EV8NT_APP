@@ -130,14 +130,19 @@ export function ProviderConsole() {
                     <div key={r.id} style={{ border: `1px solid ${theme.divider}`, borderRadius: 10, padding: 14 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <strong style={{ color: theme.accent }}>{r.id} · {r.title}</strong>
-                        <button
-                          type="button"
-                          onClick={() => executeLiveReport(r.id)}
-                          disabled={loadingId === r.id}
-                          style={{ border: `1px solid ${theme.divider}`, borderRadius: 8, padding: '4px 10px', fontSize: 11.5, background: '#FFF', cursor: 'pointer' }}
-                        >
-                          {loadingId === r.id ? 'Running...' : 'Run Live SQL'}
-                        </button>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => executeLiveReport(r.id)}
+                            disabled={loadingId === r.id}
+                            style={{ border: `1px solid ${theme.divider}`, borderRadius: 8, padding: '4px 10px', fontSize: 11.5, background: '#FFF', cursor: 'pointer' }}
+                          >
+                            {loadingId === r.id ? 'Running...' : 'Run SQL'}
+                          </button>
+                          <a href={`${API_BASE}/v1/reports/${encodeURIComponent(r.id)}/export?format=csv`} target="_blank" rel="noreferrer" style={{ border: `1px solid ${theme.divider}`, borderRadius: 8, padding: '4px 8px', fontSize: 11, color: theme.text, textDecoration: 'none' }}>CSV</a>
+                          <a href={`${API_BASE}/v1/reports/${encodeURIComponent(r.id)}/export?format=excel`} target="_blank" rel="noreferrer" style={{ border: `1px solid ${theme.divider}`, borderRadius: 8, padding: '4px 8px', fontSize: 11, color: theme.text, textDecoration: 'none' }}>XLS</a>
+                          <a href={`${API_BASE}/v1/reports/${encodeURIComponent(r.id)}/export?format=pdf_html`} target="_blank" rel="noreferrer" style={{ border: `1px solid ${theme.divider}`, borderRadius: 8, padding: '4px 8px', fontSize: 11, color: theme.text, textDecoration: 'none' }}>PDF</a>
+                        </div>
                       </div>
                       <p style={{ margin: '6px 0 4px', fontSize: 12.5, color: theme.text }}><strong>Measures:</strong> {r.measures}</p>
                       <p style={{ margin: 0, fontSize: 11.5, color: theme.muted }}><strong>Boundary:</strong> {r.boundary}</p>

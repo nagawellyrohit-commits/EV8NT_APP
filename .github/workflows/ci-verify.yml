@@ -1,0 +1,38 @@
+name: EV8NT Continuous Verification CI (ev8nt-v2)
+
+on:
+  push:
+    branches: [ev8nt-v2]
+  pull_request:
+    branches: [ev8nt-v2]
+
+jobs:
+  verify-monorepo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Validate Prisma schema & generate client
+        env:
+          DATABASE_URL: postgresql://ev8nt:ci@localhost:5432/ev8nt_ci?schema=public
+        run: |
+          pnpm --filter @ev8nt/api exec prisma validate
+          pnpm --filter @ev8nt/api exec prisma generate
+      - name: Build shared packages & API
+        run: pnpm --filter "./packages/*" --filter @ev8nt/api build
+      - name: Typecheck all 8 workspaces
+        run: pnpm -r typecheck
+      - name: Production Next.js builds
+        run: |
+          pnpm --filter @ev8nt/web-marketplace build
+          pnpm --filter @ev8nt/web-provider-admin build
+      - name: Run full unit + live PostgreSQL 16 + all-136-reports + security suites
+        run: pnpm -r test

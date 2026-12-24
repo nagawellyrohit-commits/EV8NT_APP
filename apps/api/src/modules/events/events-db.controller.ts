@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post } from '@nestjs/common';
 import type { VenueLayoutDocument } from '@ev8nt/venue-engine';
 import { EventsDbService } from './events-db.service.js';
 
@@ -9,7 +9,7 @@ export class EventsDbController {
   @Get('dev/preview-context')
   getDevPreviewContext() {
     if (process.env.NODE_ENV === 'production') {
-      return { isDevPreview: false, events: [] };
+      throw new NotFoundException('ROUTE_NOT_FOUND');
     }
     return this.eventsDb.getDevPreviewContext();
   }

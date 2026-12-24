@@ -20,6 +20,7 @@ import { ProviderController } from './modules/provider/provider.controller.js';
 import { ProviderDbService } from './modules/provider/provider-db.service.js';
 import { ReportsDbController } from './modules/reports/reports.controller.js';
 import { ReportsDbService } from './modules/reports/reports-db.service.js';
+import { ReportExportService } from './modules/reports/report-export.service.js';
 import { EventsDbController } from './modules/events/events-db.controller.js';
 import { EventsDbService } from './modules/events/events-db.service.js';
 import { MobilityController } from './modules/mobility/mobility.controller.js';
@@ -58,6 +59,7 @@ import { MobilityOperationsService } from './modules/mobility/mobility.service.j
     CommsDbService,
     ProviderDbService,
     ReportsDbService,
+    ReportExportService,
     EventsDbService,
     MobilityDbService,
     ExtendedOpsDbService,

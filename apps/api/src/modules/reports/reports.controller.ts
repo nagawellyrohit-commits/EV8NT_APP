@@ -1,10 +1,19 @@
-import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Query, Res } from '@nestjs/common';
 import { CANONICAL_REPORTS, REPORT_HUBS, getReportsForRoleFamily, type ReportRoleFamily } from '@ev8nt/report-specs';
 import { ReportsDbService } from './reports-db.service.js';
+import { ReportExportService, type ReportExportFormat } from './report-export.service.js';
+
+interface HttpResponseLike {
+  setHeader(name: string, value: string): void;
+  send(body: string): void;
+}
 
 @Controller('v1/reports')
 export class ReportsDbController {
-  constructor(@Inject(ReportsDbService) private readonly reportsDb: ReportsDbService) {}
+  constructor(
+    @Inject(ReportsDbService) private readonly reportsDb: ReportsDbService,
+    @Inject(ReportExportService) private readonly reportExport: ReportExportService,
+  ) {}
 
   @Get('catalogue')
   getCatalogue(@Query('roleFamily') roleFamily?: ReportRoleFamily) {
@@ -35,5 +44,34 @@ export class ReportsDbController {
       establishmentId,
       companionToken,
     });
+  }
+
+  /** REP-05: Multi-Format Redacted Report Export (CSV | Excel | Printable PDF-HTML | JSON) */
+  @Get(':reportId/export')
+  async exportReport(
+    @Param('reportId') reportId: string,
+    @Query('format') format: ReportExportFormat = 'csv',
+    @Res() res: HttpResponseLike,
+    @Query('eventId') eventId?: string,
+    @Query('workspaceId') workspaceId?: string,
+    @Query('userId') userId?: string,
+    @Query('vendorUserId') vendorUserId?: string,
+    @Query('establishmentId') establishmentId?: string,
+    @Query('companionToken') companionToken?: string,
+  ) {
+    const executed = await this.reportsDb.executeCanonicalReport(reportId, {
+      eventId,
+      workspaceId,
+      userId,
+      vendorUserId,
+      establishmentId,
+      companionToken,
+    });
+    const allowed: ReportExportFormat[] = ['csv', 'excel', 'pdf_html', 'json'];
+    const safeFmt = allowed.includes(format) ? format : 'csv';
+    const file = this.reportExport.formatReport(executed, safeFmt);
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+    res.send(file.body);
   }
 }

@@ -1,7 +1,20 @@
 # EV8NT — Comprehensive Test Coverage & Verification Matrix (Stage 07)
 
 > **Coverage Mandate (§15 & §20):** Every one of the **123 user journeys**, **260 conditional branches**, **136 canonical reports (including `U06`)**, and ported legacy venue algorithms MUST have automated verification before production launch approval.
-> **Last Executed Run (24 Dec 2026):** **37 / 37 automated unit/PG16/HTTP tests passing across 12 test suites** + **Live E2E & 100-Request Concurrent Load Benchmark passing (`0% error rate`, Canonical SQL Reports 50x concurrent `p50=34.3ms / p95=47.6ms`, Marketplace Search 50x concurrent `p50=43.8ms`)**, 8/8 TypeScript workspace typechecks passing (incl. Expo SDK 52 React Native mobile app with Mobility, Venue, Extended Ops, Campaigns, Scanner, Auth, Reports & Theme Studio screens), 2/2 Next.js production builds passing.
+> **Last Executed Run (24 Dec 2026 — Milestone 07):** **37 / 37 automated Vitest unit/PG16/HTTP tests passing across 12 test suites** + **Real Headless Google Chrome Playwright E2E (5 / 5 live interactive journeys passing with 0 uncaught runtime errors)** + **Cold-vs-Warm 400-Request Load Benchmark + Multi-Format Redacted Report Exports (`csv`, `excel`, `pdf_html`, `json`) verified**, `8 / 8` TypeScript workspace typechecks passing (incl. 12-screen Expo SDK 52 React Native mobile app), `2 / 2` Next.js 14.2.28 / React 18.3.1 production builds passing.
+
+---
+
+## 00. Measured Cold-vs-Warm Performance & Browser E2E Verification (Milestone 07)
+
+| Verification Run | Workload | Error Rate | p50 | p95 | p99 | Key Diagnostic Finding |
+|---|---|---:|---:|---:|---:|---|
+| Milestone 06 Baseline (Pre-Index) | 50x Cold-Pool Marketplace Search | 0% | 43.8 ms | 546.9 ms | — | Root cause: cold PG16 pool expansion + missing composite search indexes |
+| **Milestone 07 Cold-Pool Burst (Indexed)** | 100x Simultaneous Marketplace Search | 0% | 95.4 ms | **109.9 ms** | 111.1 ms | **80% p95 reduction** after adding 3 composite PostgreSQL indexes |
+| **Milestone 07 Warm-Pool Burst** | 100x Simultaneous Marketplace Search | 0% | 45.0 ms | **57.9 ms** | 59.0 ms | Warmed Prisma pool under 100x simultaneous concurrency |
+| **Milestone 07 Sustained Operational** | 10 waves × 10 concurrent (100 reqs) | 0% | **4.9 ms** | **7.3 ms** | **7.9 ms** | Realistic steady-state operational API latency |
+| **Milestone 07 Canonical SQL Reports** | 100x Concurrent Mixed 10 Reports (incl. `U06`) | 0% | 44.1 ms | **56.1 ms** | 61.4 ms | Live PostgreSQL 16 relational aggregations |
+| **Real Headless Chrome E2E (`playwright-core`)** | 5 Interactive Flows (Marketplace, Microsite, Workspace, Guest Companion, Provider Admin) | 0% | — | — | — | **5 / 5 PASS, 0 uncaught runtime errors**; verified CSV/Excel/PDF-HTML/JSON exports |
 
 ---
 

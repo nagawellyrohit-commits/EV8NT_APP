@@ -2,7 +2,7 @@
 
 > **Figma Target:** File 03 — `BUyd4dpLHhdbsXDVDX1suv` (16 organized pages).
 > **Historical Reference Inventory:** 433 identified screen and interaction state specimens.
-> **Current File 03 Baseline (24 Dec 2026):** **109 total screens** (`7 Original Approved` + `102 Reconstructed — Pending Owner Visual Validation`) + **8 Reusable Component Sets (29 variants: `Button`, `Status Pill`, `Surface Card`, `Input Field`, `Alert Banner`, `Top Header Bar`, `Bottom Nav Bar`, `KPI Metric Tile`)** across all 16 pages.
+> **Current File 03 Baseline (24 Dec 2026):** **139 total screens** (`7 Original Approved` + `132 Reconstructed — Pending Owner Visual Validation`) + **8 Reusable Component Sets (29 variants: `Button`, `Status Pill`, `Surface Card`, `Input Field`, `Alert Banner`, `Top Header Bar`, `Bottom Nav Bar`, `KPI Metric Tile`)** across all 16 pages. See `docs/EV8NT_VISUAL_VALIDATION_PACKET.md` for full 433-specimen module-wise mapping.
 > **Provenance Governance:** Reconstructed screens remain explicitly tagged `Reconstructed · Pending Validation` and are never claimed as exact reproductions of unavailable PNG specimens.
 
 | File 03 Page | Original Approved | Reconstructed (Pending Validation) | Milestone 05 Additions & Component Variants |

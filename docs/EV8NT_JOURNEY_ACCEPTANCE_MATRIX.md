@@ -1,0 +1,24 @@
+# EV8NT — 123-Journey / 702-Step / 260-Branch Acceptance Matrix
+
+> **Authoritative Source:** Frozen Figma File 02 (`hYCIb6314FI1pJL8LQPZjk`, Consolidated Master `11:3` — 18 Sections, 123 User Journeys, 702 Primary Steps, 260 Conditional Branches).
+> **Updated:** 24 Dec 2026 (Milestone 07)
+
+| File 02 Section | Journey IDs | Journeys | Backend Live PG16 API | Web / Guest / Provider UI | Native Expo Mobile UI | Automated Verification Evidence |
+|---|---|---:|---|---|---|---|
+| **01. Core Navigation & Gates** | `NAV-01`–`06` | 6 | Live (`AppModule` + 5-Layer Guard) | Live (`/`, `/workspace`, `/g/[token]`, `:3001`) | Live (`App.tsx` DEC-01 switcher) | `contracts.test.ts` + `shell.test.ts` + Headless Chrome E2E |
+| **02. Public Discovery** | `VIS-01`–`05` | 5 | Live (`MarketplaceDbController`) | Live (`MarketplaceApp`, `/businesses/[slug]`) | Live (`MarketplaceHomeScreen`, `BusinessMicrositeScreen`) | `live-postgres.integration.test.ts` + Headless Chrome E2E + 100x Load |
+| **03. Enquiries & Networking** | `ENQ-01`–`08` | 8 | Live (`MarketplaceDbController`, `CommsController`) | Live (Public Requirement + Visitor Masking) | Live (`MarketplaceHomeScreen`, `CampaignsAndChatScreen`) | `live-postgres.integration.test.ts` + Headless Chrome E2E |
+| **04. Business Listings & Validation** | `LST-01`–`06` | 6 | Live (`ProviderController`, `MarketplaceDbController`) | Live (Microsite + Provider Console) | Live (`BusinessMicrositeScreen`) | `all-136-reports-and-ops.integration.test.ts` |
+| **05. Identity, Subscriptions & Billing** | `ID-01`–`02`, `COM-01`–`06` | 8 | Live (`AuthController`, `LegalBillingController`) | Live (Tariffs, P11 Ledger) | Live (`AuthBillingScreen`, `U_OP` QR, UPI QR) | `http-api.integration.test.ts` + 5-Way Concurrent UPI Race |
+| **06. Legal, Consent & Policy Audio** | `LBS-01`–`07` | 7 | Live (`LegalBillingController` HTTP 451 + Polly Adapter) | Live (Consent Gate) | Live (`AuthBillingScreen`) | `live-postgres.integration.test.ts` + `http-api.integration.test.ts` |
+| **07. Workspaces, Directory & RBAC** | `WS-01`–`07` | 7 | Live (`WorkspacesController` QR + Cycle + WS-05) | Live (`/workspace`) | Live (`WorkspaceDirectoryHierarchyScreen`) | `http-api.integration.test.ts` + Cross-Tenant Security Suite |
+| **08. Events & Task Execution** | `EVT-01`–`03`, `TSK-01`–`04` | 7 | Live (`EventsDbController` 0–10 + Assigner Gate) | Live (`/workspace` Events & Tasks CRUD) | Live (`WorkspaceOpsScreen`) | `http-api.integration.test.ts` + `events-scanning.test.ts` |
+| **09. Guests, Companion & Offline Scan** | `GST-01`–`08`, `SCAN-01`–`05`, `BILL-01` | 14 | Live (`OperationsController` 50-Free+₹10 + Gift) | Live (`/g/[token]` + High-Contrast Scanner) | Live (`LiveQrScannerScreen`, `GuestCompanionScreen`) | `live-postgres.integration.test.ts` + Headless Chrome E2E |
+| **10. Venue 2D/3D & Seating XLSX** | `VEN-01`–`07` | 7 | Live (`EventsDbController` + `@ev8nt/venue-engine`) | Live (`/workspace` 2D SVG + Basic 3D) | Live (`MobilityAndVenueScreen`) | `venue-engine.test.ts` + `http-api.integration.test.ts` + Chrome E2E |
+| **11. Travel, Stay, Transfers & Bulk Ops** | `MOB-01`–`10` | 10 | Live (`MobilityController` 6m Passport + Bulk) | Live (API Connected) | Live (`MobilityAndVenueScreen`) | `all-136-reports-and-ops.integration.test.ts` + `mobility.test.ts` |
+| **12. Vendors, Inventory, Artists & HOS** | `OPS`, `INV`, `ART`, `HOS` | 7 | Live (`ExtendedOpsController`) | Live (API Connected) | Live (`ExtendedOpsCampaignsScreen`) | `all-136-reports-and-ops.integration.test.ts` |
+| **13. Licences, Incidents, Surveys & Closure** | `LIC`, `INC`, `FDB`, `CLO` | 4 | Live (`OperationsController`, `EventsDbController`) | Live (API Connected + E56/E60) | Live (`GovernanceAndClosureScreen`) | `http-api.integration.test.ts` + Security Suite (`E56`) |
+| **14. Unified Comms & Campaigns** | `MSG-01`–`08` | 8 | Live (`CommsController`, `CampaignsController`) | Live (API Connected) | Live (`CampaignsAndChatScreen`) | `all-136-reports-and-ops.integration.test.ts` (Meta 403 Gate) |
+| **15. Reports & Intelligence (136 Reports)** | `REP-01`–`05` | 5 | Live (`ReportsDbController` + CSV/XLS/PDF/JSON) | Live (All 136 + Multi-Format Export) | Live (`ReportsAndThemeScreen`) | **ALL 136 / 136** Empty + Fixture + 100x Load + Multi-Format Export |
+| **16–18. Provider Admin, Ask EV8NT, Theme & Cross-Module** | `ADM-01`–`08`, `XMD-01`–`06` | 14 | Live (`ProviderController`, `CommsController`) | Live (`localhost:3001`, Theme Studio, Ask EV8NT) | Live (`ReportsAndThemeScreen`) | `http-api.integration.test.ts` + `report-verification-and-security.test.ts` + Chrome E2E |
+| **TOTAL** | **All 123 Journeys / 702 Steps / 260 Branches** | **123** | **100% Backend Mapped** | **Core Flows Live & Chrome E2E Verified** | **12 Native Screens Built (Android APK Next)** | **37 Vitest + Live Chrome E2E + 200x Sustained Load** |

@@ -4,8 +4,8 @@ import { EV8NT_PALETTES, EV8NT_STATUS_TOKENS } from '@ev8nt/design-tokens';
 import { formatPr01Display } from '@ev8nt/contracts';
 import { fetchMarketplaceSearch } from '../../../lib/api';
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+export async function generateMetadata({ params }: { params: { slug: string } }) {
+  const { slug } = params;
   const readable = slug.replace(/-/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
   return {
     title: `${readable} — Verified Business Microsite | EV8NT`,
@@ -13,8 +13,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-export default async function BusinessMicrositePage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+export default async function BusinessMicrositePage({ params }: { params: { slug: string } }) {
+  const { slug } = params;
   const theme = EV8NT_PALETTES.control.light;
 
   let services: Awaited<ReturnType<typeof fetchMarketplaceSearch>> = [];
