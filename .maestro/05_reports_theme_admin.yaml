@@ -1,0 +1,13 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- tapOn: "My Workspace"
+- tapOn: "Reports"
+- assertVisible: "Reports & Theme Studio"
+- tapOn: "All 37 Hubs"
+- assertVisible: "Contextual Report Hubs"
+- tapOn: "Show More"
+- tapOn: "Theme Studio"
+- assertVisible: "Surface Treatment"
+- tapOn: "Glassmorphism"
+- assertVisible: "always stay opaque"

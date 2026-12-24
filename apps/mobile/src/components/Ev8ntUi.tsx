@@ -12,7 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
-import { ArrowLeft, Sparkles, X } from 'lucide-react-native';
+import { ArrowLeft, Lock, RefreshCw, Sparkles, WifiOff, X } from 'lucide-react-native';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
 
 export function formatInr(amount: number): string {
@@ -414,6 +414,89 @@ export function FeedbackBanner(props: {
   );
 }
 
+export function OfflineBanner(props: {
+  theme: ResolvedTheme;
+  visible: boolean;
+  onRetry?: () => void;
+}) {
+  if (!props.visible) return null;
+  const { colors: c } = props.theme;
+  return (
+    <View style={[styles.offlineBar, { backgroundColor: '#3D2925', borderBottomColor: c.warning }]}>
+      <WifiOff size={14} color="#F3C873" />
+      <Text style={styles.offlineText}>Offline mode — showing saved data. Changes will retry automatically.</Text>
+      {props.onRetry ? (
+        <Pressable onPress={props.onRetry} style={styles.retryPill}>
+          <RefreshCw size={12} color="#FFFFFF" />
+          <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Retry</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function SkeletonCard(props: { theme: ResolvedTheme; lines?: number }) {
+  const bg = props.theme.mode === 'dark' ? '#332930' : '#EFE9EC';
+  const count = props.lines ?? 3;
+  return (
+    <View style={[styles.card, cardSurfaceStyle(props.theme)]}>
+      {Array.from({ length: count }).map((_, i) => (
+        <View
+          key={i}
+          style={{
+            height: i === 0 ? 16 : 11,
+            width: i === 0 ? '62%' : i === count - 1 ? '44%' : '88%',
+            backgroundColor: bg,
+            borderRadius: 6,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+export function PermissionRestrictedCard(props: {
+  theme: ResolvedTheme;
+  title?: string;
+  message: string;
+  ctaLabel?: string;
+  onCta?: () => void;
+}) {
+  const { colors: c } = props.theme;
+  return (
+    <View style={[styles.card, cardSurfaceStyle(props.theme), { borderColor: c.warning }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Lock size={18} color={c.warning} />
+        <Text style={{ fontSize: 15, fontWeight: '700', color: c.text }}>
+          {props.title ?? 'Access Restricted'}
+        </Text>
+      </View>
+      <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>{props.message}</Text>
+      {props.ctaLabel && props.onCta ? (
+        <ActionButton theme={props.theme} label={props.ctaLabel} onPress={props.onCta} compact />
+      ) : null}
+    </View>
+  );
+}
+
+export function RetryableErrorBanner(props: {
+  theme: ResolvedTheme;
+  message: string;
+  onRetry: () => void;
+}) {
+  if (!props.message) return null;
+  const { colors: c } = props.theme;
+  return (
+    <View style={[styles.feedbackBanner, { borderColor: c.error, backgroundColor: '#FCEAEA', flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
+      <Text style={[styles.feedbackText, { color: c.error, flex: 1 }]}>{props.message}</Text>
+      <Pressable onPress={props.onRetry} style={[styles.retryPill, { backgroundColor: c.error }]}>
+        <RefreshCw size={12} color="#FFFFFF" />
+        <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Retry</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function SheetModal(props: {
   theme: ResolvedTheme;
   visible: boolean;
@@ -669,5 +752,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E8E2E5',
     alignSelf: 'center',
+  },
+  offlineBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  offlineText: { color: '#FFF4EE', fontSize: 11.5, fontWeight: '600', flex: 1 },
+  retryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#833E60',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
 });

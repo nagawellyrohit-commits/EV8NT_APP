@@ -1,0 +1,12 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- tapOn: "My Workspace"
+- tapOn: "Venue & Travel"
+- assertVisible: "Venue, Travel & Stay"
+- tapOn: "View Basic 3D"
+- tapOn: "Creative"
+- assertVisible: "Superimposition Preview"
+- tapOn: "Bulk Ops"
+- assertVisible: "Ticket Field Extraction Preview"
+- tapOn: "Preview & Check Ambiguity"

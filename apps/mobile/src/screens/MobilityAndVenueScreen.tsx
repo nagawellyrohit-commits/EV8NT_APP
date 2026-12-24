@@ -20,6 +20,8 @@ import {
   StatusBadge,
   SurfaceCard,
 } from '../components/Ev8ntUi';
+import { CreativeArtworkPanel } from '../components/CreativeArtworkPanel';
+import { BulkOpsCentrePanel } from '../components/BulkOpsCentrePanel';
 
 const BASE_LAYOUT: VenueLayoutDocument = {
   layoutId: 'mob-ballroom-v1',
@@ -48,7 +50,7 @@ export function MobilityAndVenueScreen(props: {
 }) {
   const { colors: c } = props.theme;
   const api = new Ev8ntMobileApiClient();
-  const [subTab, setSubTab] = useState<'venue' | 'itinerary' | 'travel' | 'stay'>('venue');
+  const [subTab, setSubTab] = useState<'venue' | 'creative' | 'itinerary' | 'travel' | 'stay' | 'bulk'>('venue');
   const [view3D, setView3D] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [tone, setTone] = useState<'info' | 'success' | 'warning' | 'error'>('info');
@@ -268,9 +270,11 @@ export function MobilityAndVenueScreen(props: {
           theme={props.theme}
           tabs={[
             { id: 'venue', label: 'Venue 2D/3D' },
+            { id: 'creative', label: 'Creative' },
             { id: 'itinerary', label: 'Itinerary' },
             { id: 'travel', label: 'Travel' },
             { id: 'stay', label: 'Stay & Cars' },
+            { id: 'bulk', label: 'Bulk Ops' },
           ]}
           activeId={subTab}
           onChange={setSubTab}
@@ -370,6 +374,20 @@ export function MobilityAndVenueScreen(props: {
               onPress={handleExportSeating}
             />
           </SurfaceCard>
+        )}
+
+        {subTab === 'creative' && <CreativeArtworkPanel theme={props.theme} />}
+
+        {subTab === 'bulk' && (
+          <BulkOpsCentrePanel
+            theme={props.theme}
+            eventId={props.eventId}
+            workspaceId={props.workspaceId}
+            ownerUserId={props.ownerUserId}
+            onCommitted={() => {
+              reloadMobility().catch(() => {});
+            }}
+          />
         )}
 
         {subTab === 'itinerary' && (

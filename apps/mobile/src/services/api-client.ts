@@ -863,6 +863,21 @@ export class Ev8ntMobileApiClient {
     });
   }
 
+  moderateMedia(payload: {
+    ownerWorkspaceId?: string;
+    s3Bucket: string;
+    s3Key: string;
+    mimeType: string;
+    visibility: 'public' | 'private';
+    malwareClean: boolean;
+    moderationSafe: boolean;
+  }) {
+    return this.requestJson<{ id: string; moderationStatus: string }>('/v1/media/moderate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   askEv8nt(payload: { callerUserId: string; workspaceId?: string; eventId?: string; question: string }) {
     return this.requestJson<{ answer?: string; summary?: string; [k: string]: unknown }>('/v1/ask-ev8nt/query', {
       method: 'POST',

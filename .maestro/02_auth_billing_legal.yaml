@@ -1,0 +1,15 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- tapOn: "Account and Appearance"
+- assertVisible: "Account & Appearance"
+- tapOn: "System"
+- tapOn: "Sign In / Subscribe"
+- assertVisible: "Account & Subscriptions"
+- tapOn: "Send One-Time Code"
+- tapOn: "Plans & QR"
+- assertVisible: "Primary Subscription"
+- tapOn: "Legal Centre"
+- assertVisible: "Legal Policy Centre"
+- assertVisible: "Plain Synopsis"
+- assertVisible: "Full Text"

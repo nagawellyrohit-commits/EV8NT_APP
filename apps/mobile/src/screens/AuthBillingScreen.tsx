@@ -3,14 +3,19 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   BadgeCheck,
   Calculator,
+  Check,
   FileCheck2,
+  Pause,
+  Play,
   QrCode,
   ShieldCheck,
   Smartphone,
+  Volume2,
   Wallet,
 } from 'lucide-react-native';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
 import { Ev8ntMobileApiClient, setMobileAuthSession, type MobileLegalDoc } from '../services/api-client';
+import { validateLegalConsentChecklist } from '../services/bulk-ops-engine';
 import {
   ActionButton,
   FeedbackBanner,
@@ -51,6 +56,9 @@ export function AuthBillingScreen(props: {
   const [legalDocs, setLegalDocs] = useState<MobileLegalDoc[]>([]);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [acceptedDocIds, setAcceptedDocIds] = useState<string[]>([]);
+  const [policyViewMode, setPolicyViewMode] = useState<'synopsis' | 'full'>('synopsis');
+  const [playingDocId, setPlayingDocId] = useState<string | null>(null);
+  const [playbackSpeed, setPlaybackSpeed] = useState<1 | 1.25 | 1.5>(1);
   const [reassignPsId, setReassignPsId] = useState('');
   const [reassignToUserId, setReassignToUserId] = useState('');
 
@@ -173,10 +181,11 @@ export function AuthBillingScreen(props: {
         try {
           const docs = await api.getActiveLegalDocuments();
           setLegalDocs(docs);
-          setAcceptedDocIds(docs.map((d) => d.id));
+          // LBS-R03: Explicit consent MUST start unchecked by default
+          setAcceptedDocIds([]);
           setLegalModalOpen(true);
           setFeedbackTone('warning');
-          setFeedback('Please review and accept the latest EV8NT Terms before proceeding to payment.');
+          setFeedback('Please review and personally check each active EV8NT policy before payment.');
         } catch {
           setFeedbackTone('warning');
           setFeedback('Please accept the current EV8NT Terms & Policies before payment.');
@@ -191,7 +200,15 @@ export function AuthBillingScreen(props: {
   };
 
   const acceptLegalAndRetry = async () => {
-    if (!userId || acceptedDocIds.length === 0) return;
+    const check = validateLegalConsentChecklist(
+      legalDocs.map((d) => d.id),
+      acceptedDocIds,
+    );
+    if (!userId || !check.valid) {
+      setFeedbackTone('warning');
+      setFeedback('Check every policy individually to confirm your personal acceptance.');
+      return;
+    }
     setBusy(true);
     try {
       await api.acceptLegalConsents(userId, acceptedDocIds, 'subscriber');
@@ -242,7 +259,8 @@ export function AuthBillingScreen(props: {
     try {
       const docs = await api.getActiveLegalDocuments();
       setLegalDocs(docs);
-      setAcceptedDocIds(docs.map((d) => d.id));
+      // Unchecked by default per LBS-R03
+      setAcceptedDocIds([]);
       setLegalModalOpen(true);
     } catch {
       setFeedbackTone('warning');
@@ -508,22 +526,102 @@ export function AuthBillingScreen(props: {
         )}
       </ScrollView>
 
-      <SheetModal theme={props.theme} visible={legalModalOpen} title="Accept Current Policies" onClose={() => setLegalModalOpen(false)}>
+      <SheetModal theme={props.theme} visible={legalModalOpen} title="Legal Policy Centre" onClose={() => { setPlayingDocId(null); setLegalModalOpen(false); }}>
         <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 18 }}>
-          Please review and accept the latest active EV8NT agreements personally before generating a payment QR.
+          Read full text or plain-language synopsis. Consent boxes start unchecked by default — accept each active policy personally before generating any payment QR.
         </Text>
-        {legalDocs.map((doc) => (
-          <View key={doc.id} style={[styles.docRow, { borderColor: c.divider }]}>
-            <Text style={{ fontWeight: '700', fontSize: 13.5, color: c.text }}>
-              {doc.title} ({doc.versionCode})
-            </Text>
-            <Text style={{ fontSize: 12, color: c.muted, lineHeight: 17 }}>{doc.synopsisMd}</Text>
-            <Text style={{ fontSize: 11, color: c.accent, fontWeight: '600' }}>
-              Full text &amp; synopsis audio read-aloud pending AWS Polly production credentials.
-            </Text>
+        <SegmentedTabs
+          theme={props.theme}
+          tabs={[
+            { id: 'synopsis', label: 'Plain Synopsis' },
+            { id: 'full', label: 'Full Text' },
+          ]}
+          activeId={policyViewMode}
+          onChange={setPolicyViewMode}
+        />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={styles.rowGap}>
+            <Volume2 size={15} color={c.accent} />
+            <Text style={{ fontSize: 12, fontWeight: '600', color: c.text }}>Read-Aloud Speed</Text>
           </View>
-        ))}
-        <ActionButton theme={props.theme} label="I Accept All Listed Policies" loading={busy} onPress={acceptLegalAndRetry} />
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {([1, 1.25, 1.5] as const).map((sp) => (
+              <Pressable
+                key={sp}
+                onPress={() => setPlaybackSpeed(sp)}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: playbackSpeed === sp ? c.accent : c.divider,
+                  backgroundColor: playbackSpeed === sp ? c.accent : 'transparent',
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: playbackSpeed === sp ? '#FFF' : c.text }}>{sp}×</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        {legalDocs.map((doc) => {
+          const checked = acceptedDocIds.includes(doc.id);
+          const isPlaying = playingDocId === doc.id;
+          return (
+            <View key={doc.id} style={[styles.docRow, { borderColor: checked ? c.accent : c.divider }]}>
+              <View style={styles.rowBetween}>
+                <Text style={{ fontWeight: '700', fontSize: 13.5, color: c.text, flex: 1 }}>
+                  {doc.title} ({doc.versionCode})
+                </Text>
+                <Pressable
+                  onPress={() => setPlayingDocId(isPlaying ? null : doc.id)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: '#F0E3E8' }}
+                >
+                  {isPlaying ? <Pause size={12} color={c.accent} /> : <Play size={12} color={c.accent} />}
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: c.accent }}>{isPlaying ? 'Pause' : 'Audio'}</Text>
+                </Pressable>
+              </View>
+              <Text style={{ fontSize: 12, color: c.muted, lineHeight: 17 }}>
+                {policyViewMode === 'synopsis' ? doc.synopsisMd : doc.fullTextMd}
+              </Text>
+              {isPlaying && (
+                <Text style={{ fontSize: 11, color: c.warning, fontWeight: '600' }}>
+                  Audio playback queued ({playbackSpeed}×) — live MP3 voice synthesis activates once AWS Polly IAM credentials are connected.
+                </Text>
+              )}
+              <Pressable
+                onPress={() =>
+                  setAcceptedDocIds((prev) => (checked ? prev.filter((x) => x !== doc.id) : [...prev, doc.id]))
+                }
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}
+              >
+                <View
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 5,
+                    borderWidth: 1.5,
+                    borderColor: checked ? c.accent : c.muted,
+                    backgroundColor: checked ? c.accent : 'transparent',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {checked ? <Check size={13} color="#FFFFFF" strokeWidth={3} /> : null}
+                </View>
+                <Text style={{ fontSize: 12.5, fontWeight: '600', color: c.text }}>
+                  I have read and accept {doc.title}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
+        <ActionButton
+          theme={props.theme}
+          label={`Confirm Acceptance (${acceptedDocIds.length}/${legalDocs.length})`}
+          disabled={legalDocs.length === 0 || acceptedDocIds.length < legalDocs.length}
+          loading={busy}
+          onPress={acceptLegalAndRetry}
+        />
       </SheetModal>
     </View>
   );

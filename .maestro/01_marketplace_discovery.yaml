@@ -1,0 +1,15 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- assertVisible: "Explore Services"
+- tapOn: "View All"
+- assertVisible: "Catering"
+- tapOn: "Explore Venues"
+- assertVisible: "Wedding Venues"
+- tapOn: "Map View"
+- assertVisible: "Regional Service Coverage Map"
+- tapOn: "Grid View"
+- tapOn: "Compare Saved Venues"
+- assertVisible: "Compare Venues"
+- tapOn: "Add Venue"
+- assertVisible: "Choose Venues to Compare"

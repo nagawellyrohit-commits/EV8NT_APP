@@ -8,9 +8,11 @@ import {
   StyleSheet,
   Text,
   View,
+  useColorScheme,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
+  Bell,
   BriefcaseBusiness,
   CalendarDays,
   Compass,
@@ -32,7 +34,9 @@ import {
   type PaletteName,
   type SurfaceTreatment,
   type ThemeMode,
+  type ThemeModePreference,
 } from '@ev8nt/design-tokens';
+import { OfflineBanner, SheetModal, StatusBadge, SurfaceCard } from './components/Ev8ntUi';
 import {
   EMULATOR_API_URL,
   Ev8ntMobileApiClient,
@@ -84,11 +88,16 @@ export default function App() {
   const [domain, setDomain] = useState<ActiveDomain>('marketplace');
   const [mktTab, setMktTab] = useState<'home' | 'explore' | 'saved' | 'enquiries' | 'chat'>('home');
   const [wsTab, setWsTab] = useState<WsTab>('overview');
+  const systemScheme = useColorScheme();
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [apiOffline, setApiOffline] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [palette, setPalette] = useState<PaletteName>('control');
-  const [mode, setMode] = useState<ThemeMode>('light');
+  const [modePref, setModePref] = useState<ThemeModePreference>('light');
+  const mode: ThemeMode = modePref === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : modePref;
+  const setMode = (next: ThemeMode) => setModePref(next);
   const [treatment, setTreatment] = useState<SurfaceTreatment>('control-deck');
   const [apiTarget, setApiTarget] = useState<string>(getMobileApiBase());
   const [compareOpen, setCompareOpen] = useState(false);
@@ -114,10 +123,11 @@ export default function App() {
     channels: [],
   });
 
-  useEffect(() => {
+  const refreshBackendCtx = () => {
     new Ev8ntMobileApiClient()
       .getDevPreviewContext()
       .then((ctx) => {
+        setApiOffline(false);
         setCtxIds({
           ownerUserId: ctx.ownerUserId ?? 'dev-owner-001',
           workspaceId: ctx.workspaceId ?? 'dev-workspace-001',
@@ -126,7 +136,11 @@ export default function App() {
           channels: ctx.channels ?? [],
         });
       })
-      .catch(() => {});
+      .catch(() => setApiOffline(true));
+  };
+
+  useEffect(() => {
+    refreshBackendCtx();
   }, [apiTarget]);
 
   const isScanner = domain === 'workspace' && wsTab === 'scan';
@@ -194,14 +208,25 @@ export default function App() {
           <Image source={EV8NT_LOGO} style={styles.logo} resizeMode="contain" />
         </Pressable>
 
-        <Pressable
-          onPress={() => setProfileSheetOpen(true)}
-          accessibilityLabel="Account and Appearance"
-          style={styles.profileBtn}
-        >
-          <UserCircle2 size={28} strokeWidth={1.7} color="#FFFFFF" />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Pressable
+            onPress={() => setNotifOpen(true)}
+            accessibilityLabel="Notifications"
+            style={styles.profileBtn}
+          >
+            <Bell size={22} strokeWidth={1.85} color="#FFFFFF" />
+          </Pressable>
+          <Pressable
+            onPress={() => setProfileSheetOpen(true)}
+            accessibilityLabel="Account and Appearance"
+            style={styles.profileBtn}
+          >
+            <UserCircle2 size={28} strokeWidth={1.7} color="#FFFFFF" />
+          </Pressable>
+        </View>
       </View>
+
+      <OfflineBanner theme={theme} visible={apiOffline} onRetry={refreshBackendCtx} />
 
       {/* Account, Theme & Dev Connectivity Sheet */}
       <Modal
@@ -226,20 +251,20 @@ export default function App() {
             </Text>
 
             <View style={styles.modeRow}>
-              {(['light', 'dark'] as const).map((m) => (
+              {(['light', 'dark', 'system'] as const).map((m) => (
                 <Pressable
                   key={m}
-                  onPress={() => setMode(m)}
+                  onPress={() => setModePref(m)}
                   style={[
                     styles.modePill,
                     {
-                      borderColor: mode === m ? c.accent : c.divider,
-                      backgroundColor: mode === m ? c.accent : 'transparent',
+                      borderColor: modePref === m ? c.accent : c.divider,
+                      backgroundColor: modePref === m ? c.accent : 'transparent',
                     },
                   ]}
                 >
-                  <Text style={{ fontWeight: '700', fontSize: 13, color: mode === m ? '#FFFFFF' : c.text }}>
-                    {m === 'light' ? 'Light Mode' : 'Dark Mode'}
+                  <Text style={{ fontWeight: '700', fontSize: 12.5, color: modePref === m ? '#FFFFFF' : c.text }}>
+                    {m === 'light' ? 'Light' : m === 'dark' ? 'Dark' : 'System'}
                   </Text>
                 </Pressable>
               ))}
@@ -531,6 +556,28 @@ export default function App() {
         workspaceId={ctxIds.workspaceId}
         eventId={ctxIds.eventId}
       />
+
+      {/* Actionable Notifications Centre */}
+      <SheetModal theme={theme} visible={notifOpen} title="Notifications" onClose={() => setNotifOpen(false)}>
+        {[
+          { title: 'Event Check-In Wallet Ready', msg: 'First 50 distinct check-ins are free; scanning continues safely even on low balance.', tone: 'success' as const, nav: () => { setDomain('workspace'); setWsTab('scan'); } },
+          { title: 'Legal Policy Re-Acceptance', msg: 'Review plain-language synopsis and full text before any UPI QR payment.', tone: 'info' as const, nav: () => setShowAuth(true) },
+          { title: 'Pending Task & Licence Checks', msg: 'Ensure obtained licence copies are attached before marking Obtained.', tone: 'warning' as const, nav: () => { setDomain('workspace'); setWsTab('governance'); } },
+          { title: 'Bulk Operations Centre Ready', msg: 'Preview CSV imports and resolve ambiguous guest rows before committing.', tone: 'accent' as const, nav: () => { setDomain('workspace'); setWsTab('venue'); } },
+        ].map((n, i) => (
+          <SurfaceCard
+            key={i}
+            theme={theme}
+            onPress={() => {
+              setNotifOpen(false);
+              n.nav();
+            }}
+          >
+            <StatusBadge theme={theme} label={n.title} tone={n.tone} />
+            <Text style={{ fontSize: 12.5, color: c.muted, lineHeight: 17 }}>{n.msg}</Text>
+          </SurfaceCard>
+        ))}
+      </SheetModal>
 
       {/* Signature 6-Tab Marketplace / 5-Tab Workspace Bottom Navigation Bar */}
       <View style={[styles.bottomBar, { backgroundColor: c.canvas, borderTopColor: c.divider }]}>

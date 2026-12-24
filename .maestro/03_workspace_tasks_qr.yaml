@@ -1,0 +1,13 @@
+appId: asia.thestorytellers.ev8nt
+---
+- launchApp
+- tapOn: "My Workspace"
+- assertVisible: "Workspace Modules"
+- tapOn: "QR Scanner"
+- assertVisible: "Live QR Scanner"
+- tapOn: "Exit"
+- tapOn: "Re-Entry"
+- tapOn: "Gift Desk"
+- assertVisible: "Admin Duplicate Gift Override"
+- tapOn: "Record Scan"
+- tapOn: "Sync Pending Scans"

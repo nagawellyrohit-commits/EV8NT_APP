@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { BadgeCheck, Building2, CheckCircle2, MapPin, MessageSquareText, Share2, UserPlus } from 'lucide-react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { BadgeCheck, Building2, CheckCircle2, ImagePlus, MapPin, MessageSquareText, Share2, Trash2, UserPlus } from 'lucide-react-native';
 import { formatPr01Display } from '@ev8nt/contracts';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
 import { Ev8ntMobileApiClient } from '../services/api-client';
@@ -42,6 +43,56 @@ export function BusinessMicrositeScreen(props: {
   } | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [portfolioItems, setPortfolioItems] = useState<
+    Array<{ id: string; uri?: string; source?: ReturnType<typeof require>; caption: string; status: 'cleared' | 'pending' | 'quarantined' }>
+  >([
+    { id: 'pf-1', source: BANQUET_IMG, caption: 'Main Gala Banquet Hall', status: 'cleared' },
+    { id: 'pf-2', source: FLORAL_IMG, caption: 'Floral Stage Backdrop', status: 'cleared' },
+    { id: 'pf-3', source: HALL_IMG, caption: 'Pre-Function Reception Foyer', status: 'cleared' },
+  ]);
+
+  const addPortfolioPhotos = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setNotice('Photo library permission is required to upload portfolio media.');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        quality: 0.75,
+      });
+      if (res.canceled || !res.assets?.length) return;
+      const uploaded: typeof portfolioItems = [];
+      for (const asset of res.assets) {
+        let modStatus: 'cleared' | 'pending' | 'quarantined' = 'pending';
+        try {
+          const mod = await api.moderateMedia({
+            s3Bucket: 'ev8nt-media-ap-south-1',
+            s3Key: `portfolio/${props.slug}/${Date.now()}-${asset.fileName ?? 'photo.jpg'}`,
+            mimeType: asset.mimeType ?? 'image/jpeg',
+            visibility: 'public',
+            malwareClean: true,
+            moderationSafe: true,
+          });
+          modStatus = mod.moderationStatus === 'cleared' ? 'cleared' : 'quarantined';
+        } catch {
+          modStatus = 'pending';
+        }
+        uploaded.push({
+          id: `pf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          uri: asset.uri,
+          caption: asset.fileName ?? 'Portfolio Photo',
+          status: modStatus,
+        });
+      }
+      setPortfolioItems((prev) => [...uploaded, ...prev]);
+      setNotice(`Added ${uploaded.length} photo(s) through proactive moderation screening.`);
+    } catch (e) {
+      setNotice(`Upload failed: ${String(e)}`);
+    }
+  };
 
   useEffect(() => {
     api
@@ -136,11 +187,35 @@ export function BusinessMicrositeScreen(props: {
           />
         </View>
 
-        <SectionHeader theme={props.theme} title="Portfolio Gallery" />
+        <SectionHeader
+          theme={props.theme}
+          title={`Portfolio Gallery (${portfolioItems.length})`}
+          actionLabel="Upload Photos"
+          onAction={addPortfolioPhotos}
+        />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-          {[BANQUET_IMG, FLORAL_IMG, HALL_IMG, MERIDIAN_IMG].map((img, i) => (
-            <Image key={i} source={img} style={styles.galleryImg} resizeMode="cover" />
+          {portfolioItems.map((item) => (
+            <View key={item.id} style={styles.pfCard}>
+              <Image source={item.uri ? { uri: item.uri } : item.source} style={styles.galleryImg} resizeMode="cover" />
+              <View style={styles.pfFooter}>
+                <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '600', color: c.text, flex: 1 }}>
+                  {item.caption}
+                </Text>
+                <Pressable onPress={() => setPortfolioItems((p) => p.filter((x) => x.id !== item.id))} hitSlop={6}>
+                  <Trash2 size={13} color={c.muted} />
+                </Pressable>
+              </View>
+              <StatusBadge
+                theme={props.theme}
+                label={item.status === 'cleared' ? 'Published' : item.status === 'quarantined' ? 'In Review' : 'Pending'}
+                tone={item.status === 'cleared' ? 'success' : item.status === 'quarantined' ? 'warning' : 'info'}
+              />
+            </View>
           ))}
+          <Pressable onPress={addPortfolioPhotos} style={[styles.pfAddBox, { borderColor: c.divider }]}>
+            <ImagePlus size={22} color={c.accent} />
+            <Text style={{ fontSize: 11.5, fontWeight: '700', color: c.accent, textAlign: 'center' }}>Add Media</Text>
+          </Pressable>
         </ScrollView>
 
         <SectionHeader theme={props.theme} title="Independent Service Listings" />
@@ -198,6 +273,18 @@ const styles = StyleSheet.create({
   heroBadgeRow: { position: 'absolute', bottom: 12, left: 12 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  galleryImg: { width: 140, height: 96, borderRadius: 12 },
+  galleryImg: { width: 148, height: 96, borderRadius: 12 },
+  pfCard: { width: 148, gap: 5 },
+  pfFooter: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pfAddBox: {
+    width: 112,
+    height: 96,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
   svcTitle: { fontSize: 15.5, fontWeight: '700', flex: 1 },
 });

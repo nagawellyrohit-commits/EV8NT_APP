@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArrowLeft, ChevronRight, Heart, LayoutGrid, List, SlidersHorizontal, Sparkles } from 'lucide-react-native';
+import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { ArrowLeft, ChevronRight, Heart, LayoutGrid, List, MapPin, SlidersHorizontal, Sparkles } from 'lucide-react-native';
 import type { ResolvedTheme } from '@ev8nt/design-tokens';
 import { formatPr01Display } from '@ev8nt/contracts';
 import { Ev8ntMobileApiClient } from '../services/api-client';
@@ -100,7 +101,9 @@ export function ApprovedResultsScreen(props: {
   const [rows, setRows] = useState<VenueResultRow[]>(FALLBACK_VENUES);
   const [loading, setLoading] = useState(true);
   const [savedIds, setSavedIds] = useState<string[]>(['res-1', 'res-2']);
-  const [gridView, setGridView] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'grid' | 'map'>('list');
+  const [activePinId, setActivePinId] = useState<string | null>(null);
+  const gridView = viewMode === 'grid';
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortIdx, setSortIdx] = useState(0);
@@ -225,21 +228,86 @@ export function ApprovedResultsScreen(props: {
         </Pressable>
         <View style={{ flex: 1 }} />
         <Pressable
-          onPress={() => setGridView(false)}
-          style={[styles.iconBox, { borderColor: c.divider, backgroundColor: !gridView ? '#F0E3E8' : c.canvas }]}
+          onPress={() => setViewMode('list')}
+          accessibilityLabel="List View"
+          style={[styles.iconBox, { borderColor: c.divider, backgroundColor: viewMode === 'list' ? '#F0E3E8' : c.canvas }]}
         >
-          <List size={17} strokeWidth={1.9} color={!gridView ? c.accent : c.muted} />
+          <List size={17} strokeWidth={1.9} color={viewMode === 'list' ? c.accent : c.muted} />
         </Pressable>
         <Pressable
-          onPress={() => setGridView(true)}
-          style={[styles.iconBox, { borderColor: c.divider, backgroundColor: gridView ? '#F0E3E8' : c.canvas }]}
+          onPress={() => setViewMode('grid')}
+          accessibilityLabel="Grid View"
+          style={[styles.iconBox, { borderColor: c.divider, backgroundColor: viewMode === 'grid' ? '#F0E3E8' : c.canvas }]}
         >
-          <LayoutGrid size={17} strokeWidth={1.9} color={gridView ? c.accent : c.muted} />
+          <LayoutGrid size={17} strokeWidth={1.9} color={viewMode === 'grid' ? c.accent : c.muted} />
+        </Pressable>
+        <Pressable
+          onPress={() => setViewMode('map')}
+          accessibilityLabel="Map View"
+          style={[styles.iconBox, { borderColor: c.divider, backgroundColor: viewMode === 'map' ? '#F0E3E8' : c.canvas }]}
+        >
+          <MapPin size={17} strokeWidth={1.9} color={viewMode === 'map' ? c.accent : c.muted} />
         </Pressable>
       </View>
 
       {loading ? (
         <ActivityIndicator color={c.accent} style={{ marginVertical: 20 }} />
+      ) : viewMode === 'map' ? (
+        <View style={{ gap: 12 }}>
+          <View style={[styles.mapCard, { borderColor: c.divider, backgroundColor: '#F3EFEA' }]}>
+            <Svg width="100%" height={270} viewBox="0 0 340 270">
+              <Rect x={0} y={0} width={340} height={270} rx={12} fill="#EFECE6" />
+              <Path d="M0,185 C80,150 130,210 210,165 C270,130 300,150 340,120 L340,270 L0,270 Z" fill="#DDE9F0" />
+              <Line x1={20} y1={82} x2={320} y2={62} stroke="#DFD8CF" strokeWidth={3} />
+              <Line x1={70} y1={10} x2={125} y2={250} stroke="#DFD8CF" strokeWidth={2.5} />
+              <Line x1={220} y1={10} x2={255} y2={230} stroke="#DFD8CF" strokeWidth={2.5} />
+              <SvgText x={16} y={24} fontSize={11} fontWeight="bold" fill="#685E64">
+                {filterCity === 'All Cities' ? 'Regional Service Coverage Map' : `${filterCity} Coverage Map`}
+              </SvgText>
+              {filtered.map((item, idx) => {
+                const px = 62 + ((idx * 78) % 220);
+                const py = 74 + Math.floor(idx / 3) * 72 + (idx % 2) * 28;
+                const active = activePinId === item.id || (!activePinId && idx === 0);
+                return (
+                  <G key={item.id} onPress={() => setActivePinId(item.id)}>
+                    <Circle cx={px} cy={py} r={active ? 18 : 13} fill={active ? '#833E60' : '#FFFFFF'} stroke="#833E60" strokeWidth={2} />
+                    <SvgText x={px} y={py + 4} fontSize={9.5} fontWeight="bold" fill={active ? '#FFFFFF' : '#30272D'} textAnchor="middle">
+                      ₹{Math.round(item.minInr / 100000)}L
+                    </SvgText>
+                  </G>
+                );
+              })}
+            </Svg>
+          </View>
+          {filtered
+            .filter((item, idx) => item.id === activePinId || (!activePinId && idx === 0))
+            .map((item) => {
+              const isSaved = savedIds.includes(item.id);
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => props.onOpenBusiness(item.slug, item.name)}
+                  style={[styles.listCard, { borderColor: c.accent, borderWidth: 1, borderRadius: 14, padding: 10, backgroundColor: c.canvas }]}
+                >
+                  <View style={styles.listPhotoWrap}>
+                    <Image source={item.image} style={styles.photo} resizeMode="cover" />
+                    <Pressable onPress={() => toggleSave(item.id)} style={[styles.overlayHeart, { backgroundColor: '#FFFFFF' }]}>
+                      <Heart size={15} strokeWidth={2} color={c.accent} fill={isSaved ? c.accent : 'none'} />
+                    </Pressable>
+                  </View>
+                  <View style={styles.cardBody}>
+                    <Text numberOfLines={2} style={[styles.cardTitle, { color: c.text }]}>{item.name}</Text>
+                    <Text style={[styles.subText, { color: c.muted }]}>{item.city} · {item.setting} · {item.capacityNum} Guests</Text>
+                    <Text style={[styles.priceText, { color: c.accent }]}>{formatPr01Display(item.minInr, item.basis)}</Text>
+                  </View>
+                  <ChevronRight size={18} strokeWidth={2.2} color={c.accent} style={{ alignSelf: 'center' }} />
+                </Pressable>
+              );
+            })}
+          <Text style={{ fontSize: 11.5, color: c.muted }}>
+            Approximate service coverage pins preserve privacy while showing regional discovery. Tap any pin to inspect details.
+          </Text>
+        </View>
       ) : (
         <View style={gridView ? styles.gridWrap : styles.listWrap}>
           {filtered.map((item) => {
@@ -440,4 +508,5 @@ const styles = StyleSheet.create({
   filterLabel: { fontSize: 13.5, fontWeight: '700', marginTop: 4 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
+  mapCard: { borderWidth: 1, borderRadius: 14, overflow: 'hidden', padding: 6 },
 });
