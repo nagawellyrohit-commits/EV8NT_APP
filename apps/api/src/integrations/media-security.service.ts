@@ -6,12 +6,11 @@
  * 2. ClamAV malware scanning (TCP INSTREAM when CLAMAV_HOST configured + server-side
  *    signature/magic-byte/EICAR/executable screening) is NEVER treated as a substitute
  *    for content safety moderation!
- * 3. Two-Tier Cost-Optimized Content Safety Pipeline:
- *    - Tier 1 (Local, ₹0): Validated open-source policy/extension/magic-byte/keyword/payload
- *      safety classifier screens 100% of uploads deterministically.
- *    - Tier 2 (Selective External Escalation): Invokes AWS Rekognition DetectModerationLabels
- *      ONLY for public-facing images/ambiguous assets when live AWS credentials are enabled,
- *      cutting external moderation spend by ~80–90% vs blind full-volume API calls!
+ * 3. Two-Tier Cost-Optimized Content Safety Pipeline (Hostinger-First!):
+ *    - Tier 1 (Local Policy Gate, ₹0): Validated extension/magic-byte/keyword/payload classifier.
+ *    - Tier 2 (Local AI Moderation Container, ₹0): Calls MIT/Apache self-hosted NSFW classifier
+ *      (`LOCAL_NSFW_MODERATION_URL`, e.g. Falconsai/NSFWJS ONNX — avoids AGPL-3.0 NudeNet!).
+ *      Optional AWS Rekognition escalation preserved for future AWS scale (`EV8NT_ENABLE_LIVE_REKOGNITION=true`).
  * 4. Quarantine-by-default: any uncertain, unsupported, failed, or unavailable-scanner state
  *    holds the asset in `quarantined` (private) pending human Provider Moderator review.
  */
@@ -73,9 +72,10 @@ export class MediaSecurityService {
   private readonly rekognition: RekognitionClient | null = null;
   private readonly clamAvHost = process.env.CLAMAV_HOST?.trim() || '';
   private readonly clamAvPort = Number(process.env.CLAMAV_PORT ?? 3310);
+  private readonly localNsfwUrl = process.env.LOCAL_NSFW_MODERATION_URL?.trim() || '';
 
   constructor() {
-    if (process.env.EV8NT_ENABLE_LIVE_AWS === 'true' && process.env.AWS_REGION) {
+    if (process.env.EV8NT_ENABLE_LIVE_REKOGNITION === 'true' && process.env.AWS_REGION) {
       this.rekognition = new RekognitionClient({ region: process.env.AWS_REGION });
     }
   }
@@ -228,16 +228,60 @@ export class MediaSecurityService {
       };
     }
 
-    // Tier 2: Selective External Escalation (AWS Rekognition ONLY for public images when live AWS enabled)
+    // Tier 2A: Self-hosted Local AI NSFW Moderation HTTP service (MIT/Apache ONNX — ₹0 per image!)
     const isImage = input.mimeType.startsWith('image/');
+    let escalated = false;
+    let moderationEngine = 'tier1_local_policy_classifier';
+
+    if (isImage && this.localNsfwUrl) {
+      escalated = true;
+      moderationEngine = 'tier1_plus_local_ai_nsfw';
+      try {
+        const res = await fetch(this.localNsfwUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            s3Key: input.s3Key,
+            mimeType: input.mimeType,
+            sampleBase64: input.sampleBase64,
+          }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) throw new Error(`LOCAL_AI_HTTP_${res.status}`);
+        const out = (await res.json()) as { nsfwScore?: number; label?: string; safe?: boolean };
+        if (out.safe === false || (out.nsfwScore ?? 0) >= 0.6) {
+          return {
+            malwareStatus: 'clean',
+            moderationStatus: 'quarantined',
+            scannerEngine: av.engine,
+            moderationEngine,
+            escalatedToExternalAi: true,
+            reasons: [`LOCAL_AI_MODERATION:${out.label ?? 'nsfw'}:${Math.round((out.nsfwScore ?? 1) * 100)}`],
+            compressionRecommended: false,
+          };
+        }
+      } catch {
+        // Explicit ADM-05 rule: fail-safe quarantine if local AI moderation service unreachable
+        return {
+          malwareStatus: 'clean',
+          moderationStatus: 'quarantined',
+          scannerEngine: av.engine,
+          moderationEngine,
+          escalatedToExternalAi: true,
+          reasons: ['LOCAL_AI_MODERATION_UNAVAILABLE_QUARANTINED'],
+          compressionRecommended: false,
+        };
+      }
+    }
+
+    // Tier 2B (Optional archived future AWS path): Rekognition ONLY if EV8NT_ENABLE_LIVE_REKOGNITION=true
     const needsExternalEscalation =
+      !this.localNsfwUrl &&
       isImage &&
       input.visibility === 'public' &&
       this.rekognition !== null &&
       (input.s3Key.includes('review') || process.env.EV8NT_REKOGNITION_ALWAYS_PUBLIC === 'true');
 
-    let escalated = false;
-    let moderationEngine = 'tier1_local_policy_classifier';
     if (needsExternalEscalation && this.rekognition) {
       escalated = true;
       moderationEngine = 'tier1_plus_aws_rekognition';

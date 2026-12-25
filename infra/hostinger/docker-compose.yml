@@ -1,0 +1,83 @@
+# EV8NT Hostinger-First Production Stack (Docker Compose)
+# Target: Existing Hostinger KVM VPS (Recommended: KVM 4 = 4 vCPU / 16 GB RAM / 200 GB NVMe, Mumbai)
+# Run `./validate-hostinger-capacity.sh` BEFORE starting production!
+# AWS Terraform scale-out stack preserved separately in `infra/terraform/ap-south-1/`.
+
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - ev8nt-api
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ev8nt_prod}
+      POSTGRES_USER: ${POSTGRES_USER:-ev8nt_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ev8nt_admin} -d ${POSTGRES_DB:-ev8nt_prod}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+    # Note: ClamAV handles MALWARE ONLY — NEVER a substitute for content safety moderation!
+
+  ev8nt-api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      EV8NT_CLOUD_PROFILE: hostinger
+      EV8NT_DEV_TESTING_MODE: "false"
+      EV8NT_STRICT_AUTH: "true"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ev8nt_admin}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ev8nt_prod}?schema=public
+      REDIS_URL: redis://redis:6379
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+      PORT: "4000"
+      HOST: "0.0.0.0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      clamav:
+        condition: service_started
+    volumes:
+      - legal_audio:/var/ev8nt/legal-audio
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pg_data:
+  redis_data:
+  clamav_db:
+  legal_audio:

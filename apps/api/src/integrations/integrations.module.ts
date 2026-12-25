@@ -1,7 +1,21 @@
 /**
- * Central NestJS DI Module for ALL 9 External Integration Adapters,
- * Cost-Optimized Dual-Mode Cache, Server-Side Media Security Engine & Expo Push Sender.
- * Automatically picks live production adapters ONLY when explicitly enabled + credentials present.
+ * Central NestJS DI Module — HOSTINGER-FIRST DEFAULT ARCHITECTURE (Approved 25 Dec 2026)
+ *
+ * Active Launch Stack (`EV8NT_CLOUD_PROFILE=hostinger`, default):
+ *   - Hosting:    Existing Hostinger KVM VPS (Docker Compose + Caddy auto-TLS)
+ *   - Email:      Hostinger SMTP (`nodemailer`) + subscriber-owned Google/M365 OAuth
+ *   - Storage:    Cloudflare R2 (S3-API compatible, 10 GB free, $0 unlimited egress)
+ *   - OCR:        Tesseract OCR (Apache 2.0 local CLI, selective ticket OCR only)
+ *   - Legal TTS:  Piper TTS (MIT local neural TTS, cached once per version)
+ *   - Moderation: ClamAV (malware) + Local MIT AI NSFW Classifier + Human Review Queue
+ *   - Ask EV8NT:  PostgreSQL SQL-first grounder + Google Gemini API (Paid ZDR narrative only)
+ *   - Payments:   Razorpay Dynamic UPI QR
+ *   - SMS/OTP:    MSG91 (India DLT)
+ *   - WhatsApp:   Meta WhatsApp Cloud API (Embedded Signup, subscriber direct billing)
+ *   - Push:       Expo Push Service -> Firebase FCM / Apple APNs
+ *
+ * Archived Scale-Out Stack (`EV8NT_CLOUD_PROFILE=aws`):
+ *   All AWS adapters remain intact in `production-adapters.ts` + `infra/terraform/ap-south-1/`.
  */
 import { Global, Module } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -16,6 +30,13 @@ import {
   S3PresignSandboxAdapter,
   StructuredOcrSandboxAdapter,
 } from './adapters.js';
+import {
+  CloudflareR2StorageAdapter,
+  GoogleGeminiLlmAdapter,
+  HostingerSmtpEmailAdapter,
+  PiperTtsPolicyAudioAdapter,
+  TesseractOcrAdapter,
+} from './hostinger-first-adapters.js';
 import {
   AwsBedrockProductionLlmAdapter,
   AwsPollyProductionAudioAdapter,
@@ -42,7 +63,7 @@ export const EV8NT_ADAPTER_TOKENS = {
   LLM: 'EV8NT_LLM_ADAPTER',
 } as const;
 
-const liveAws = () => process.env.EV8NT_ENABLE_LIVE_AWS === 'true';
+const isAwsScaleProfile = () => process.env.EV8NT_CLOUD_PROFILE === 'aws';
 
 @Global()
 @Module({
@@ -74,14 +95,27 @@ const liveAws = () => process.env.EV8NT_ENABLE_LIVE_AWS === 'true';
     },
     {
       provide: EV8NT_ADAPTER_TOKENS.EMAIL,
-      useFactory: () =>
-        liveAws() && process.env.EV8NT_ENABLE_LIVE_SES === 'true'
-          ? new AwsSesProductionEmailAdapter()
-          : new OAuthSesEmailSandboxAdapter(),
+      useFactory: () => {
+        if (isAwsScaleProfile() && process.env.EV8NT_ENABLE_LIVE_SES === 'true') {
+          return new AwsSesProductionEmailAdapter();
+        }
+        if (process.env.EV8NT_ENABLE_LIVE_SMTP === 'true' && process.env.HOSTINGER_SMTP_USER && process.env.HOSTINGER_SMTP_PASS) {
+          return new HostingerSmtpEmailAdapter();
+        }
+        return new OAuthSesEmailSandboxAdapter();
+      },
     },
     {
       provide: EV8NT_ADAPTER_TOKENS.POLLY,
-      useFactory: () => (liveAws() ? new AwsPollyProductionAudioAdapter() : new AwsPollySandboxAdapter()),
+      useFactory: () => {
+        if (isAwsScaleProfile() && process.env.EV8NT_ENABLE_LIVE_AWS === 'true') {
+          return new AwsPollyProductionAudioAdapter();
+        }
+        if (process.env.EV8NT_ENABLE_PIPER_TTS === 'true') {
+          return new PiperTtsPolicyAudioAdapter();
+        }
+        return new AwsPollySandboxAdapter();
+      },
     },
     {
       provide: EV8NT_ADAPTER_TOKENS.MODERATION,
@@ -89,18 +123,39 @@ const liveAws = () => process.env.EV8NT_ENABLE_LIVE_AWS === 'true';
     },
     {
       provide: EV8NT_ADAPTER_TOKENS.S3_PRESIGN,
-      useFactory: () => (liveAws() ? new AwsS3ProductionPresignAdapter() : new S3PresignSandboxAdapter()),
+      useFactory: () => {
+        if (isAwsScaleProfile() && process.env.EV8NT_ENABLE_LIVE_AWS === 'true') {
+          return new AwsS3ProductionPresignAdapter();
+        }
+        if (process.env.EV8NT_ENABLE_LIVE_R2 === 'true' && process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID) {
+          return new CloudflareR2StorageAdapter();
+        }
+        return new S3PresignSandboxAdapter();
+      },
     },
     {
       provide: EV8NT_ADAPTER_TOKENS.OCR,
-      useFactory: () => (liveAws() ? new AwsTextractProductionOcrAdapter() : new StructuredOcrSandboxAdapter()),
+      useFactory: () => {
+        if (isAwsScaleProfile() && process.env.EV8NT_ENABLE_LIVE_AWS === 'true') {
+          return new AwsTextractProductionOcrAdapter();
+        }
+        if (process.env.EV8NT_ENABLE_TESSERACT_OCR === 'true') {
+          return new TesseractOcrAdapter();
+        }
+        return new StructuredOcrSandboxAdapter();
+      },
     },
     {
       provide: EV8NT_ADAPTER_TOKENS.LLM,
-      useFactory: () =>
-        liveAws() && process.env.EV8NT_ENABLE_LIVE_BEDROCK === 'true'
-          ? new AwsBedrockProductionLlmAdapter()
-          : new ReadOnlyGroundedSandboxLlmAdapter(),
+      useFactory: () => {
+        if (isAwsScaleProfile() && process.env.EV8NT_ENABLE_LIVE_BEDROCK === 'true') {
+          return new AwsBedrockProductionLlmAdapter();
+        }
+        if (process.env.EV8NT_ENABLE_LIVE_GEMINI === 'true' && process.env.GEMINI_API_KEY) {
+          return new GoogleGeminiLlmAdapter();
+        }
+        return new ReadOnlyGroundedSandboxLlmAdapter();
+      },
     },
   ],
   exports: [

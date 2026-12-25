@@ -31,6 +31,7 @@
     "@prisma/client": "^6.1.0",
     "expo-server-sdk": "^8.1.0",
     "ioredis": "^6.2.0",
+    "nodemailer": "^11.1.0",
     "razorpay": "^2.9.9",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
@@ -39,6 +40,7 @@
   "devDependencies": {
     "@nestjs/testing": "^10.4.15",
     "@types/node": "^22.10.2",
+    "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^6.0.2",
     "embedded-postgres": "16.16.0-beta.19",
     "prisma": "^6.1.0",
