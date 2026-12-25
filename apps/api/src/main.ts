@@ -1,13 +1,14 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { getEv8ntConfig } from './config/ev8nt-env.config.js';
 
 async function bootstrap() {
+  // Fail-safe centralised environment validation (aborts immediately in production on weak secrets or dev bypasses!)
+  const cfg = getEv8ntConfig();
   const app = await NestFactory.create(AppModule);
   app.enableCors();
-  const port = Number(process.env.PORT ?? 4000);
-  const host = process.env.HOST ?? '0.0.0.0';
-  await app.listen(port, host);
+  await app.listen(cfg.PORT, cfg.HOST);
 }
 
 bootstrap();

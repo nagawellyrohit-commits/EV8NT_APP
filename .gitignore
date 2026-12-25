@@ -15,9 +15,12 @@ apps/mobile/android/
 apps/mobile/ios/
 apps/mobile/dist-*/
 
-# Environment & Secrets (NEVER commit secrets)
+# Environment & Secrets (NEVER commit secrets — only *.example templates allowed)
 .env
 .env.local
+.env.development
+.env.staging
+.env.production
 .env.*.local
 *.pem
 *.p8

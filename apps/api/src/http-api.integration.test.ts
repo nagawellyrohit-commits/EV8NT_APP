@@ -218,7 +218,7 @@ describe('LIVE NestJS HTTP REST API + PostgreSQL 16 Full 6-Domain Verification',
         actorUserId: ownerId,
         personalQrUri: teamPersonalQr,
         contextualRoleType: 'team',
-        permissions: ['task:assign', 'scan:execute'],
+        permissions: ['tasks:create_assign', 'scanning:scan_entry_exit'],
         reportingManagerMembershipId: ownerMembershipId,
       })
       .expect(201);

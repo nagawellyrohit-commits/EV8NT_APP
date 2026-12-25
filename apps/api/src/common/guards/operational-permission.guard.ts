@@ -7,6 +7,7 @@ import {
   type PermissionGateContext,
 } from '@ev8nt/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { getMasterAdminMobiles, getSigningSecret } from '../../config/ev8nt-env.config.js';
 
 export const PUBLIC_ROUTE_KEY = 'ev8nt:public_route';
 export const DEV_ONLY_ROUTE_KEY = 'ev8nt:dev_only_route';
@@ -58,7 +59,7 @@ export function isStrictAuthEnforced(): boolean {
 @Injectable()
 export class OperationalPermissionGuard implements CanActivate {
   private readonly reflector: Reflector;
-  private readonly jwtSecret = process.env.JWT_ACCESS_SECRET ?? 'ev8nt_dev_jwt_secret_256bit';
+  private readonly jwtSecret = getSigningSecret('JWT_ACCESS_SECRET');
   private readonly masterAdminMobiles: ReadonlySet<string>;
 
   constructor(
@@ -66,11 +67,7 @@ export class OperationalPermissionGuard implements CanActivate {
     @Optional() @Inject(PrismaService) private readonly prisma?: PrismaService,
   ) {
     this.reflector = reflector ?? new Reflector();
-    const envAdmins = (process.env.EV8NT_MASTER_ADMIN_MOBILES ?? '+919820000001')
-      .split(',')
-      .map((s) => s.replace(/\s+/g, '').trim())
-      .filter(Boolean);
-    this.masterAdminMobiles = new Set(envAdmins);
+    this.masterAdminMobiles = getMasterAdminMobiles();
   }
 
   private verifyAccessTokenPayload(token: string): { sub: string; sid: string; exp: number } {

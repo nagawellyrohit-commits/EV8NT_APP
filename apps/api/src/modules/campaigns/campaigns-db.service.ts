@@ -77,7 +77,7 @@ export class CampaignsDbService {
       throw new ForbiddenException('META_APPROVED_TEMPLATE_REQUIRED_FOR_WHATSAPP_CAMPAIGN');
     }
 
-    const baseUrl = params.appPublicBaseUrl ?? 'http://localhost:3000';
+    const baseUrl = params.appPublicBaseUrl ?? (process.env.EV8NT_WEB_PUBLIC_URL || 'http://localhost:3000');
     let recipients: Array<{ recipientRef: string; dynamicQrLink: string | null }> = [];
 
     if (params.audienceType === 'dynamic' && params.eventId) {

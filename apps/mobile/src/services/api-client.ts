@@ -4,9 +4,9 @@
  *  - Android Emulator: http://10.0.2.2:4000
  *  - Physical Android Phone (same Wi-Fi LAN): http://192.168.135.155:4000
  */
-export const EMULATOR_API_URL = 'http://10.0.2.2:4000';
-export const USB_REVERSE_API_URL = 'http://127.0.0.1:4000';
-export const LAN_DEVICE_API_URL = 'http://192.168.135.155:4000';
+export const EMULATOR_API_URL = process.env.EXPO_PUBLIC_EMULATOR_API_URL ?? 'http://10.0.2.2:4000';
+export const USB_REVERSE_API_URL = process.env.EXPO_PUBLIC_USB_API_URL ?? 'http://127.0.0.1:4000';
+export const LAN_DEVICE_API_URL = process.env.EXPO_PUBLIC_DEV_LAN_API_URL ?? process.env.EXPO_PUBLIC_API_URL ?? 'http://127.0.0.1:4000';
 
 // Default to USB adb reverse (works instantly on physical phone via USB), with fast fallback to Wi-Fi LAN
 let runtimeApiBaseUrl = process.env.EXPO_PUBLIC_API_URL ?? USB_REVERSE_API_URL;

@@ -50,6 +50,7 @@ import {
 import { Ev8ntCacheService } from './ev8nt-cache.service.js';
 import { MediaSecurityService } from './media-security.service.js';
 import { PushNotificationService } from './push-notification.service.js';
+import { IntegrationHealthService } from '../config/integration-health.service.js';
 
 export const EV8NT_ADAPTER_TOKENS = {
   OTP: 'EV8NT_OTP_ADAPTER',
@@ -72,6 +73,7 @@ const isAwsScaleProfile = () => process.env.EV8NT_CLOUD_PROFILE === 'aws';
     Ev8ntCacheService,
     MediaSecurityService,
     PushNotificationService,
+    IntegrationHealthService,
     {
       provide: EV8NT_ADAPTER_TOKENS.OTP,
       useFactory: () =>
@@ -163,6 +165,7 @@ const isAwsScaleProfile = () => process.env.EV8NT_CLOUD_PROFILE === 'aws';
     Ev8ntCacheService,
     MediaSecurityService,
     PushNotificationService,
+    IntegrationHealthService,
     ...Object.values(EV8NT_ADAPTER_TOKENS),
   ],
 })

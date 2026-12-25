@@ -1,10 +1,28 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Optional, Param, Patch, Post } from '@nestjs/common';
 import { RequireAuth, RequireProviderAdmin } from '../../common/guards/operational-permission.guard.js';
+import { IntegrationHealthService } from '../../config/integration-health.service.js';
 import { ProviderDbService } from './provider-db.service.js';
 
 @Controller('v1/provider')
 export class ProviderController {
-  constructor(@Inject(ProviderDbService) private readonly providerDb: ProviderDbService) {}
+  constructor(
+    @Inject(ProviderDbService) private readonly providerDb: ProviderDbService,
+    @Optional() @Inject(IntegrationHealthService) private readonly integrationHealth?: IntegrationHealthService,
+  ) {}
+
+  @RequireProviderAdmin()
+  @Get('integrations/health')
+  getIntegrationsHealth() {
+    if (!this.integrationHealth) return { cloudProfile: 'hostinger', items: [] };
+    return this.integrationHealth.getHealthMatrix();
+  }
+
+  @RequireProviderAdmin()
+  @Post('integrations/:integrationId/test')
+  testIntegrationConnection(@Param('integrationId') integrationId: string) {
+    if (!this.integrationHealth) return { id: integrationId, ok: false, status: 'failed', message: 'SERVICE_UNAVAILABLE' };
+    return this.integrationHealth.testConnection(integrationId);
+  }
 
   @RequireProviderAdmin()
   @Get('overview')

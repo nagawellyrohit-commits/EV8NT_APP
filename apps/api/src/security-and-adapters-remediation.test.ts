@@ -45,7 +45,7 @@ function makeReflector(metaMap: Record<string, unknown>): Reflector {
   } as unknown as Reflector;
 }
 
-function signToken(sub: string, sid: string, secret = 'ev8nt_dev_jwt_secret_256bit'): string {
+function signToken(sub: string, sid: string, secret = 'local-dev-only-jwt-secret-not-for-prod'): string {
   const payload = Buffer.from(JSON.stringify({ sub, sid, exp: Date.now() + 60_000 })).toString('base64url');
   const sig = createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
@@ -66,6 +66,7 @@ describe('Remediation Verification: Security Guard, Server-Side Moderation & Cos
 
       // 2. Dev-only route returns HTTP 404 unconditionally in production
       process.env.NODE_ENV = 'production';
+      process.env.JWT_ACCESS_SECRET = 'prod-test-secret-0123456789abcdef0123456789abcdef';
       const guardDev = new OperationalPermissionGuard(makeReflector({ [DEV_ONLY_ROUTE_KEY]: true }));
       await expect(guardDev.canActivate(makeMockCtx({}) as never)).rejects.toMatchObject({ status: 404 });
 
@@ -79,7 +80,7 @@ describe('Remediation Verification: Security Guard, Server-Side Moderation & Cos
       await expect(guardAuth.canActivate(makeMockCtx({}) as never)).rejects.toMatchObject({ status: 401 });
 
       // 5. Anti-spoofing: x-ev8nt-user-id mismatch against valid Bearer token -> 403
-      const validTok = signToken('user-real-1', 'sess-1');
+      const validTok = signToken('user-real-1', 'sess-1', process.env.JWT_ACCESS_SECRET);
       await expect(
         guardAuth.canActivate(
           makeMockCtx({ headers: { authorization: `Bearer ${validTok}`, 'x-ev8nt-user-id': 'user-spoofed-2' } }) as never,
@@ -92,6 +93,7 @@ describe('Remediation Verification: Security Guard, Server-Side Moderation & Cos
         guardAdmin.canActivate(makeMockCtx({ headers: { authorization: `Bearer ${validTok}` } }) as never),
       ).rejects.toMatchObject({ status: 403 });
     } finally {
+      delete process.env.JWT_ACCESS_SECRET;
       if (prevEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = prevEnv;
       if (prevStrict === undefined) delete process.env.EV8NT_STRICT_AUTH;

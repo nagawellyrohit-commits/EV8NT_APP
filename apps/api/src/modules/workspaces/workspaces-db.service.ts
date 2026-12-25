@@ -10,10 +10,11 @@ import {
   type OperationalPermissionKey,
 } from '@ev8nt/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { getSigningSecret } from '../../config/ev8nt-env.config.js';
 
 @Injectable()
 export class WorkspacesDbService {
-  private readonly qrSecret = process.env.QR_SIGNING_SECRET ?? 'ev8nt_dev_qr_secret_256bit';
+  private readonly qrSecret = getSigningSecret('QR_SIGNING_SECRET');
 
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 

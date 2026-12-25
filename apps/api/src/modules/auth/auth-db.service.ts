@@ -7,6 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { Msg91SandboxOtpAdapter, type OtpDispatchAdapter } from '../../integrations/adapters.js';
 import { EV8NT_ADAPTER_TOKENS } from '../../integrations/integrations.module.js';
 import { Ev8ntCacheService } from '../../integrations/ev8nt-cache.service.js';
+import { getSigningSecret } from '../../config/ev8nt-env.config.js';
 
 export function isDevTestingMode(): boolean {
   return process.env.NODE_ENV !== 'production' && process.env.EV8NT_DEV_TESTING_MODE === 'true';
@@ -14,8 +15,8 @@ export function isDevTestingMode(): boolean {
 
 @Injectable()
 export class AuthDbService {
-  private readonly jwtSecret = process.env.JWT_ACCESS_SECRET ?? 'ev8nt_dev_jwt_secret_256bit';
-  private readonly qrSecret = process.env.QR_SIGNING_SECRET ?? 'ev8nt_dev_qr_secret_256bit';
+  private readonly jwtSecret = getSigningSecret('JWT_ACCESS_SECRET');
+  private readonly qrSecret = getSigningSecret('QR_SIGNING_SECRET');
   private readonly otpAdapter: OtpDispatchAdapter;
 
   constructor(

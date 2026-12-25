@@ -24,10 +24,23 @@ interface GovernanceSnapshot {
   auditLogs: Array<{ id: string; domain: string; action: string; entityType: string; createdAt: string }>;
 }
 
+interface IntegrationHealthRow {
+  id: string;
+  name: string;
+  category: string;
+  configured: boolean;
+  enabled: boolean;
+  status: string;
+  lastSuccessfulConnectionAt: string | null;
+  maskedIdentifier: string;
+  detail: string;
+}
+
 export function ProviderConsole() {
   const theme = EV8NT_PALETTES.control.light;
   const [section, setSection] = useState<
     | 'overview'
+    | 'integrations'
     | 'commercial'
     | 'verifications'
     | 'taxonomy'
@@ -38,6 +51,8 @@ export function ProviderConsole() {
     | 'exceptional_access'
     | 'audit_logs'
   >('overview');
+  const [intHealth, setIntHealth] = useState<{ cloudProfile: string; environment: string; items: IntegrationHealthRow[] } | null>(null);
+  const [testingIntId, setTestingIntId] = useState<string | null>(null);
   const [liveResults, setLiveResults] = useState<Record<string, LiveReportExecution>>({});
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [apiStatus, setApiStatus] = useState<'checking' | 'connected' | 'offline'>('checking');
@@ -88,10 +103,32 @@ export function ProviderConsole() {
     }
   }, []);
 
+  const loadIntegrationsHealth = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/v1/provider/integrations/health`, { cache: 'no-store' });
+      if (res.ok) setIntHealth((await res.json()) as { cloudProfile: string; environment: string; items: IntegrationHealthRow[] });
+    } catch { /* ignore when offline */ }
+  }, []);
+
+  const testIntegration = useCallback(async (id: string) => {
+    setTestingIntId(id);
+    try {
+      const res = await fetch(`${API_BASE}/v1/provider/integrations/${encodeURIComponent(id)}/test`, { method: 'POST' });
+      if (res.ok) {
+        const out = (await res.json()) as { message: string; status: string };
+        setActionMsg(`${id}: [${out.status.toUpperCase()}] ${out.message}`);
+        await loadIntegrationsHealth();
+      }
+    } finally {
+      setTestingIntId(null);
+    }
+  }, [loadIntegrationsHealth]);
+
   useEffect(() => {
     loadSnapshot().catch(() => {});
+    loadIntegrationsHealth().catch(() => {});
     Promise.all(['P01', 'P03', 'P11', 'P23', 'M03'].map((id) => executeLiveReport(id))).catch(() => {});
-  }, [executeLiveReport, loadSnapshot]);
+  }, [executeLiveReport, loadIntegrationsHealth, loadSnapshot]);
 
   const actorUserId = gov?.masterAdmin?.userId ?? '';
 
@@ -109,6 +146,7 @@ export function ProviderConsole() {
           {(
             [
               ['overview', 'Governance Overview'],
+              ['integrations', `Integration Health (${intHealth?.items.length ?? 15})`],
               ['commercial', 'Commercial Tariffs & GST'],
               ['verifications', `KYC Verifications (${gov?.verifications.length ?? 0})`],
               ['taxonomy', `Category CMS (${gov?.taxonomy.length ?? 0})`],
@@ -420,6 +458,44 @@ export function ProviderConsole() {
                 ))}
               </div>
             </section>
+          )}
+
+          {section === 'integrations' && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <h1 style={{ margin: 0, fontSize: 22 }}>Integration Health &amp; Secrets Governance</h1>
+                <span style={{ fontSize: 12.5, color: theme.muted }}>
+                  Profile: <strong>{intHealth?.cloudProfile ?? 'hostinger'}</strong> · Env: <strong>{intHealth?.environment ?? 'dev'}</strong> · Secrets Strictly Masked
+                </span>
+              </div>
+              {actionMsg && <div style={{ marginBottom: 12, padding: 10, borderRadius: 8, background: '#F0E3E8', fontSize: 12.5 }}>{actionMsg}</div>}
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#FAF8F9', textAlign: 'left' }}>
+                    {['Integration', 'Configured', 'Enabled', 'Status', 'Masked ID', 'Last Success', 'Action'].map((h) => (
+                      <th key={h} style={{ padding: 10, border: `1px solid ${theme.divider}` }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {(intHealth?.items ?? []).map((it) => (
+                    <tr key={it.id}>
+                      <td style={{ padding: 9, border: `1px solid ${theme.divider}` }}><strong>{it.name}</strong><div style={{ fontSize: 11, color: theme.muted }}>{it.detail}</div></td>
+                      <td style={{ padding: 9, border: `1px solid ${theme.divider}` }}>{it.configured ? 'Configured' : 'Not Configured'}</td>
+                      <td style={{ padding: 9, border: `1px solid ${theme.divider}` }}>{it.enabled ? 'Enabled' : 'Disabled'}</td>
+                      <td style={{ padding: 9, border: `1px solid ${theme.divider}` }}><strong>{it.status}</strong></td>
+                      <td style={{ padding: 9, border: `1px solid ${theme.divider}`, fontFamily: 'monospace', fontSize: 11.5 }}>{it.maskedIdentifier}</td>
+                      <td style={{ padding: 9, border: `1px solid ${theme.divider}`, fontSize: 11 }}>{it.lastSuccessfulConnectionAt ? it.lastSuccessfulConnectionAt.slice(0, 19).replace('T', ' ') : '—'}</td>
+                      <td style={{ padding: 9, border: `1px solid ${theme.divider}` }}>
+                        <button type="button" onClick={() => testIntegration(it.id)} disabled={testingIntId === it.id} style={{ border: `1px solid ${theme.divider}`, borderRadius: 6, padding: '4px 10px', fontSize: 11.5, background: '#FFF', cursor: 'pointer' }}>
+                          {testingIntId === it.id ? 'Testing...' : 'Test Connection'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
 
           {(section === 'provider_reports' || section === 'marketplace_reports' || section === 'all_136') && (
