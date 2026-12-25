@@ -52,7 +52,7 @@ services:
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     env_file:
-      - .env
+      - ${EV8NT_ENV_FILE:-../../.env.production}
     environment:
       NODE_ENV: production
       EV8NT_CLOUD_PROFILE: hostinger
@@ -62,8 +62,6 @@ services:
       REDIS_URL: redis://redis:6379
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
-      PORT: "4000"
-      HOST: "0.0.0.0"
     depends_on:
       postgres:
         condition: service_healthy

@@ -3,7 +3,8 @@
  * and Local OCR / Malware / Content Moderation / Legal Audio Validation Suite.
  */
 import 'reflect-metadata';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { isAllowedPublicClientEnvKey } from '@ev8nt/contracts';
 import { maskCredential, validateEv8ntEnv } from './config/ev8nt-env.config.js';
 import { IntegrationHealthService } from './config/integration-health.service.js';
 import { MediaSecurityService } from './integrations/media-security.service.js';
@@ -113,5 +114,39 @@ describe('Centralised Env Config & Fail-Safe Security Validation', () => {
     });
     expect(syn.audioS3Key).toContain('privacy-v1-full.mp3');
     expect(syn.durationSec).toBeGreaterThanOrEqual(5);
+  });
+
+  it('enforces client public env allowlist and executes genuine live provider connectivity probes when enabled', async () => {
+    expect(isAllowedPublicClientEnvKey('EXPO_PUBLIC_API_URL')).toBe(true);
+    expect(isAllowedPublicClientEnvKey('NEXT_PUBLIC_API_URL')).toBe(true);
+    expect(isAllowedPublicClientEnvKey('EXPO_PUBLIC_RAZORPAY_KEY_SECRET')).toBe(false);
+    expect(isAllowedPublicClientEnvKey('JWT_ACCESS_SECRET')).toBe(false);
+
+    const prevEnv = { ...process.env };
+    try {
+      process.env.EV8NT_ENABLE_LIVE_RAZORPAY = 'true';
+      process.env.RAZORPAY_KEY_ID = 'rzp_test_abc12345';
+      process.env.RAZORPAY_KEY_SECRET = 'secret_test_xyz987';
+      process.env.RAZORPAY_WEBHOOK_SECRET = 'whsec_test_1234';
+      process.env.EV8NT_ENABLE_LIVE_GEMINI = 'true';
+      process.env.GEMINI_API_KEY = 'gem_test_key_0001';
+
+      const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+      vi.stubGlobal('fetch', mockFetch);
+
+      const svc = new IntegrationHealthService();
+      const rp = await svc.testConnection('razorpay');
+      expect(rp.ok).toBe(true);
+      expect(rp.status).toBe('connected');
+      expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/payments?count=1'), expect.any(Object));
+
+      const gm = await svc.testConnection('google_gemini');
+      expect(gm.ok).toBe(true);
+      expect(gm.status).toBe('connected');
+      expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('generativelanguage.googleapis.com/v1beta/models'), expect.any(Object));
+    } finally {
+      vi.restoreAllMocks();
+      process.env = prevEnv;
+    }
   });
 });

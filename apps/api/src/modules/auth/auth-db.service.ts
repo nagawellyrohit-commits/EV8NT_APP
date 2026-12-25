@@ -43,7 +43,7 @@ export class AuthDbService {
         throw new BadRequestException('OTP_COOLDOWN_ACTIVE_WAIT_30S');
       }
     }
-    const otpCode = devMode ? '1234' : String(randomInt(100000, 999999));
+    const otpCode = devMode ? (process.env.EV8NT_DEV_UNIVERSAL_OTP?.trim() || '1234') : String(randomInt(100000, 999999));
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
     const challenge = await this.prisma.otpChallenge.create({
@@ -89,7 +89,8 @@ export class AuthDbService {
       throw new UnauthorizedException('OTP_MAX_ATTEMPTS_EXCEEDED');
     }
 
-    const devUniversalOtpAccepted = isDevTestingMode() && params.otpCode.trim() === '1234';
+    const devUniversalOtp = process.env.EV8NT_DEV_UNIVERSAL_OTP?.trim() || '1234';
+    const devUniversalOtpAccepted = isDevTestingMode() && params.otpCode.trim() === devUniversalOtp;
     const expected = Buffer.from(challenge.otpHash, 'hex');
     const actual = Buffer.from(this.hashSecret(`${normalized}:${params.otpCode.trim()}`), 'hex');
     if (!devUniversalOtpAccepted && (expected.length !== actual.length || !timingSafeEqual(expected, actual))) {

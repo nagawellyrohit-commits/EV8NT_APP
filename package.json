@@ -16,7 +16,9 @@
     "lint": "turbo run lint",
     "db:generate": "pnpm --filter @ev8nt/api prisma:generate",
     "db:migrate": "pnpm --filter @ev8nt/api prisma:migrate",
-    "db:seed:master": "pnpm --filter @ev8nt/api seed:master"
+    "db:seed:master": "pnpm --filter @ev8nt/api seed:master",
+    "env:init": "node scripts/env-init.mjs",
+    "env:validate": "node scripts/env-validate.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.50.0",

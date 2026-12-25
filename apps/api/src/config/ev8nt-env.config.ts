@@ -12,6 +12,39 @@
  * 4. Full secret values are NEVER logged or returned to any API response — always use `maskCredential()`.
  */
 import { z } from 'zod';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+/**
+ * Loads the SINGLE authoritative root `.env.<NODE_ENV>` file (if present)
+ * without overwriting environment variables already injected by Docker/OS/CI.
+ */
+export function loadEv8ntEnvFile(rootDir = process.cwd()): string | null {
+  const envName = process.env.NODE_ENV || 'development';
+  const candidates = [
+    resolve(rootDir, `.env.${envName}`),
+    resolve(rootDir, '..', '..', `.env.${envName}`),
+    resolve(rootDir, '.env'),
+  ];
+  for (const filePath of candidates) {
+    if (!existsSync(filePath)) continue;
+    for (const line of readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      if (process.env[key] !== undefined) continue;
+      let val = trimmed.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      process.env[key] = val;
+    }
+    return filePath;
+  }
+  return null;
+}
 
 const boolFlag = z
   .enum(['true', 'false'])

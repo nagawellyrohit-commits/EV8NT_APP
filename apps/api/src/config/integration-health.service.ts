@@ -1,12 +1,18 @@
 /**
- * Provider Administration Integration Health & Safe Connection Tester Service
- * NEVER exposes raw secrets, tokens, or passwords — only masked identifiers!
+ * Provider Administration Integration Health & GENUINE Non-Chargeable Connection Tester
+ * - Performs REAL provider connectivity checks when live credentials & activation flags are enabled!
+ * - NEVER triggers chargeable transactions (uses GET/HEAD/verify/PING/SELECT 1 only!).
+ * - NEVER exposes raw secrets, tokens, or passwords — only masked identifiers!
  */
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Socket } from 'node:net';
 import { existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { S3Client, HeadBucketCommand } from '@aws-sdk/client-s3';
+import nodemailer from 'nodemailer';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { Ev8ntCacheService } from '../integrations/ev8nt-cache.service.js';
 import { getEv8ntConfig, maskCredential } from './ev8nt-env.config.js';
 
 const execFileAsync = promisify(execFile);
@@ -28,6 +34,11 @@ export interface IntegrationHealthItem {
 export class IntegrationHealthService {
   private readonly lastSuccess = new Map<string, string>();
 
+  constructor(
+    @Optional() @Inject(PrismaService) private readonly prisma?: PrismaService,
+    @Optional() @Inject(Ev8ntCacheService) private readonly cache?: Ev8ntCacheService,
+  ) {}
+
   getHealthMatrix(): { cloudProfile: string; environment: string; checkedAtIso: string; items: IntegrationHealthItem[] } {
     const cfg = getEv8ntConfig();
     const isSet = (v?: string) => Boolean(v && v.trim().length > 0);
@@ -39,7 +50,6 @@ export class IntegrationHealthService {
       enabled: boolean,
       maskedIdentifier: string,
       detail: string,
-      canTestConnection = true,
     ): IntegrationHealthItem => {
       const last = this.lastSuccess.get(id) ?? null;
       const status: IntegrationHealthItem['status'] = last
@@ -47,11 +57,11 @@ export class IntegrationHealthService {
         : enabled && !configured
           ? 'missing_credentials'
           : enabled && configured
-            ? 'connected'
+            ? 'disabled'
             : configured
               ? 'disabled'
               : 'sandbox';
-      return { id, name, category, configured, enabled, status, lastSuccessfulConnectionAt: last, maskedIdentifier, canTestConnection, detail };
+      return { id, name, category, configured, enabled, status, lastSuccessfulConnectionAt: last, maskedIdentifier, canTestConnection: true, detail };
     };
 
     return {
@@ -78,11 +88,14 @@ export class IntegrationHealthService {
     };
   }
 
-  private tcpPing(host: string, port: number, timeoutMs = 2000): Promise<boolean> {
+  private clamAvPing(host: string, port: number, timeoutMs = 2500): Promise<boolean> {
     return new Promise((resolve) => {
       const sock = new Socket();
+      let buf = '';
       sock.setTimeout(timeoutMs);
-      sock.once('connect', () => { sock.destroy(); resolve(true); });
+      sock.once('connect', () => sock.write('zPING\0'));
+      sock.on('data', (d) => { buf += d.toString('utf8'); });
+      sock.once('end', () => resolve(buf.includes('PONG')));
       sock.once('error', () => { sock.destroy(); resolve(false); });
       sock.once('timeout', () => { sock.destroy(); resolve(false); });
       sock.connect(port, host);
@@ -97,52 +110,137 @@ export class IntegrationHealthService {
       return { id: integrationId, ok, status, message, testedAtIso: now };
     };
 
-    if (integrationId === 'clamav') {
-      if (!cfg.CLAMAV_HOST) return finish(true, 'sandbox', 'CLAMAV_HOST unset — static signature malware scanner active.');
-      const up = await this.tcpPing(cfg.CLAMAV_HOST, cfg.CLAMAV_PORT);
-      return finish(up, up ? 'connected' : 'failed', up ? 'ClamAV TCP port reachable.' : 'ClamAV daemon unreachable (uploads fail safe to quarantine).');
-    }
+    try {
+      switch (integrationId) {
+        case 'postgres': {
+          if (!this.prisma) return finish(false, 'failed', 'PrismaService not injected.');
+          await this.prisma.$queryRaw`SELECT 1`;
+          return finish(true, 'connected', 'PostgreSQL SELECT 1 succeeded.');
+        }
 
-    if (integrationId === 'tesseract_ocr') {
-      try {
-        const { stdout } = await execFileAsync(cfg.TESSERACT_BIN, ['--version'], { timeout: 5000 });
-        return finish(true, 'connected', stdout.split('\n')[0]?.trim() || 'Tesseract available.');
-      } catch {
-        return finish(false, 'sandbox', 'Tesseract binary not installed on host — hint parser fallback active.');
+        case 'redis': {
+          const mode = this.cache?.backendMode ?? 'in_memory_lru';
+          return finish(true, mode === 'redis' ? 'connected' : 'sandbox', mode === 'redis' ? 'Redis active and ready.' : 'REDIS_URL unset — bounded in-memory LRU cache active.');
+        }
+
+        case 'clamav': {
+          if (!cfg.CLAMAV_HOST) return finish(true, 'sandbox', 'CLAMAV_HOST unset — static signature malware scanner active.');
+          const pong = await this.clamAvPing(cfg.CLAMAV_HOST, cfg.CLAMAV_PORT);
+          return finish(pong, pong ? 'connected' : 'failed', pong ? 'ClamAV zPING -> PONG verified.' : 'ClamAV daemon unreachable (uploads fail safe to quarantine).');
+        }
+
+        case 'tesseract_ocr': {
+          const { stdout } = await execFileAsync(cfg.TESSERACT_BIN, ['--version'], { timeout: 5000 }).catch(() => ({ stdout: '' }));
+          return stdout
+            ? finish(true, 'connected', stdout.split('\n')[0]?.trim() || 'Tesseract available.')
+            : finish(false, 'sandbox', 'Tesseract binary not installed — hint parser fallback active.');
+        }
+
+        case 'piper_tts': {
+          const ok = Boolean(cfg.PIPER_TTS_BIN && cfg.PIPER_VOICE_MODEL && existsSync(cfg.PIPER_VOICE_MODEL));
+          return finish(ok, ok ? 'connected' : 'sandbox', ok ? 'Piper binary & ONNX voice model verified.' : 'Piper model unset — pre-generated MP3 upload supported.');
+        }
+
+        case 'local_nsfw': {
+          if (!cfg.LOCAL_NSFW_MODERATION_URL) return finish(true, 'sandbox', 'Tier-1 local policy classifier active.');
+          const res = await fetch(cfg.LOCAL_NSFW_MODERATION_URL, { method: 'HEAD', signal: AbortSignal.timeout(3000) });
+          return finish(res.ok || res.status === 405, res.ok || res.status === 405 ? 'connected' : 'failed', `Local AI endpoint HTTP ${res.status}.`);
+        }
+
+        case 'hostinger_smtp': {
+          if (!cfg.EV8NT_ENABLE_LIVE_SMTP || !cfg.HOSTINGER_SMTP_USER || !cfg.HOSTINGER_SMTP_PASS) {
+            return finish(true, 'sandbox', 'Hostinger SMTP in sandbox mode (no live emails sent).');
+          }
+          const t = nodemailer.createTransport({
+            host: cfg.HOSTINGER_SMTP_HOST,
+            port: cfg.HOSTINGER_SMTP_PORT,
+            secure: cfg.HOSTINGER_SMTP_PORT === 465,
+            auth: { user: cfg.HOSTINGER_SMTP_USER, pass: cfg.HOSTINGER_SMTP_PASS },
+            connectionTimeout: 4000,
+          });
+          await t.verify();
+          return finish(true, 'connected', `SMTP TLS auth verified at ${cfg.HOSTINGER_SMTP_HOST}:${cfg.HOSTINGER_SMTP_PORT}.`);
+        }
+
+        case 'cloudflare_r2': {
+          if (!cfg.EV8NT_ENABLE_LIVE_R2 || !cfg.R2_ACCOUNT_ID || !cfg.R2_ACCESS_KEY_ID || !cfg.R2_SECRET_ACCESS_KEY || !cfg.R2_BUCKET) {
+            return finish(true, 'sandbox', 'Cloudflare R2 in sandbox mode (awaiting credentials).');
+          }
+          const r2 = new S3Client({
+            region: 'auto',
+            endpoint: cfg.R2_ENDPOINT || `https://${cfg.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+            credentials: { accessKeyId: cfg.R2_ACCESS_KEY_ID, secretAccessKey: cfg.R2_SECRET_ACCESS_KEY },
+          });
+          await r2.send(new HeadBucketCommand({ Bucket: cfg.R2_BUCKET }));
+          return finish(true, 'connected', `Cloudflare R2 HeadBucket succeeded (${cfg.R2_BUCKET}).`);
+        }
+
+        case 'razorpay': {
+          if (!cfg.EV8NT_ENABLE_LIVE_RAZORPAY || !cfg.RAZORPAY_KEY_ID || !cfg.RAZORPAY_KEY_SECRET) {
+            return finish(true, 'sandbox', 'Razorpay in sandbox mode (zero live charges).');
+          }
+          const auth = Buffer.from(`${cfg.RAZORPAY_KEY_ID}:${cfg.RAZORPAY_KEY_SECRET}`).toString('base64');
+          const res = await fetch(`${cfg.RAZORPAY_API_BASE_URL}/payments?count=1`, {
+            headers: { Authorization: `Basic ${auth}` },
+            signal: AbortSignal.timeout(4000),
+          });
+          return finish(res.ok, res.ok ? 'connected' : 'failed', res.ok ? 'Razorpay API authenticated (GET read-only check).' : `Razorpay auth failed (HTTP ${res.status}).`);
+        }
+
+        case 'msg91': {
+          if (!cfg.EV8NT_ENABLE_LIVE_MSG91 || !cfg.MSG91_AUTH_KEY) {
+            return finish(true, 'sandbox', 'MSG91 in sandbox mode (no paid SMS sent).');
+          }
+          const res = await fetch('https://control.msg91.com/api/v5/user/getBalance?type=1', {
+            headers: { authkey: cfg.MSG91_AUTH_KEY },
+            signal: AbortSignal.timeout(4000),
+          });
+          return finish(res.ok, res.ok ? 'connected' : 'failed', res.ok ? 'MSG91 balance check authenticated (zero SMS sent).' : `MSG91 check failed (HTTP ${res.status}).`);
+        }
+
+        case 'meta_whatsapp': {
+          if (!cfg.EV8NT_ENABLE_LIVE_META || !cfg.META_APP_ID || !cfg.META_APP_SECRET) {
+            return finish(true, 'sandbox', 'Meta WhatsApp in sandbox mode.');
+          }
+          const res = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.META_APP_ID)}?access_token=${encodeURIComponent(`${cfg.META_APP_ID}|${cfg.META_APP_SECRET}`)}`,
+            { signal: AbortSignal.timeout(4000) },
+          );
+          return finish(res.ok, res.ok ? 'connected' : 'failed', res.ok ? 'Meta Graph App credentials verified.' : `Meta Graph failed (HTTP ${res.status}).`);
+        }
+
+        case 'google_gemini': {
+          if (!cfg.EV8NT_ENABLE_LIVE_GEMINI || !cfg.GEMINI_API_KEY) {
+            return finish(true, 'sandbox', 'Google Gemini in sandbox mode (SQL-first active at ₹0).');
+          }
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cfg.GEMINI_API_KEY)}`,
+            { signal: AbortSignal.timeout(4000) },
+          );
+          return finish(res.ok, res.ok ? 'connected' : 'failed', res.ok ? 'Gemini API models endpoint reachable (0 tokens billed).' : `Gemini check failed (HTTP ${res.status}).`);
+        }
+
+        case 'expo_push': {
+          if (!cfg.EV8NT_ENABLE_LIVE_PUSH || !cfg.EXPO_ACCESS_TOKEN) {
+            return finish(true, 'sandbox', 'Expo Push in sandbox mode.');
+          }
+          const res = await fetch('https://exp.host/--/api/v2/push/getReceipts', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${cfg.EXPO_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: [] }),
+            signal: AbortSignal.timeout(4000),
+          });
+          return finish(res.ok, res.ok ? 'connected' : 'failed', res.ok ? 'Expo Push API token verified (0 pushes sent).' : `Expo Push check failed (HTTP ${res.status}).`);
+        }
+
+        default: {
+          const row = this.getHealthMatrix().items.find((i) => i.id === integrationId);
+          if (!row) return finish(false, 'failed', 'UNKNOWN_INTEGRATION_ID');
+          return finish(row.configured, row.configured ? 'disabled' : 'sandbox', row.configured ? 'OAuth client configured (interactive login validates live token).' : 'Awaiting credentials — operating safely in sandbox mode.');
+        }
       }
+    } catch (err) {
+      return finish(false, 'failed', err instanceof Error ? err.message.slice(0, 140) : 'CONNECTION_TEST_ERROR');
     }
-
-    if (integrationId === 'piper_tts') {
-      const ok = Boolean(cfg.PIPER_TTS_BIN && cfg.PIPER_VOICE_MODEL && existsSync(cfg.PIPER_VOICE_MODEL));
-      return finish(ok, ok ? 'connected' : 'sandbox', ok ? 'Piper binary & voice model found.' : 'Piper model not configured — upload pre-generated MP3 supported.');
-    }
-
-    if (integrationId === 'hostinger_smtp') {
-      if (!cfg.EV8NT_ENABLE_LIVE_SMTP || !cfg.HOSTINGER_SMTP_USER || !cfg.HOSTINGER_SMTP_PASS) {
-        return finish(true, 'sandbox', 'Hostinger SMTP in sandbox mode (no live emails sent).');
-      }
-      const up = await this.tcpPing(cfg.HOSTINGER_SMTP_HOST, cfg.HOSTINGER_SMTP_PORT);
-      return finish(up, up ? 'connected' : 'failed', up ? 'SMTP TLS port reachable.' : 'SMTP port unreachable.');
-    }
-
-    if (integrationId === 'local_nsfw') {
-      if (!cfg.LOCAL_NSFW_MODERATION_URL) {
-        return finish(true, 'sandbox', 'Tier-1 local policy classifier active (no HTTP NSFW URL configured).');
-      }
-      try {
-        const res = await fetch(cfg.LOCAL_NSFW_MODERATION_URL, { method: 'HEAD', signal: AbortSignal.timeout(2500) });
-        return finish(res.ok || res.status === 405, 'connected', `Local AI endpoint responded HTTP ${res.status}.`);
-      } catch {
-        return finish(false, 'failed', 'Local AI NSFW endpoint unreachable (quarantine-by-default active).');
-      }
-    }
-
-    // For paid external APIs: verify configuration presence without making chargeable live API calls!
-    const row = this.getHealthMatrix().items.find((i) => i.id === integrationId);
-    if (!row) return finish(false, 'failed', 'UNKNOWN_INTEGRATION_ID');
-    if (row.enabled && row.configured) {
-      return finish(true, 'connected', 'Live credentials configured & format verified (non-chargeable check).');
-    }
-    return finish(false, row.configured ? 'disabled' : 'sandbox', row.configured ? 'Credentials set but activation flag is OFF.' : 'Awaiting credentials — operating safely in sandbox mode.');
   }
 }
