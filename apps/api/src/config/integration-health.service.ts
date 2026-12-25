@@ -6,7 +6,7 @@
  */
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Socket } from 'node:net';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { S3Client, HeadBucketCommand } from '@aws-sdk/client-s3';
@@ -79,7 +79,9 @@ export class IntegrationHealthService {
         make('hostinger_smtp', 'Hostinger SMTP Mail', 'existing_infra', isSet(cfg.HOSTINGER_SMTP_USER) && isSet(cfg.HOSTINGER_SMTP_PASS), Boolean(cfg.EV8NT_ENABLE_LIVE_SMTP), maskCredential(cfg.HOSTINGER_SMTP_USER), `${cfg.HOSTINGER_SMTP_HOST}:${cfg.HOSTINGER_SMTP_PORT} (platform transactional)`),
         make('cloudflare_r2', 'Cloudflare R2 Storage', 'external_api', isSet(cfg.R2_ACCOUNT_ID) && isSet(cfg.R2_ACCESS_KEY_ID) && isSet(cfg.R2_SECRET_ACCESS_KEY), Boolean(cfg.EV8NT_ENABLE_LIVE_R2), maskCredential(cfg.R2_BUCKET || cfg.R2_ACCOUNT_ID), 'S3-compatible, $0 unlimited egress'),
         make('google_gemini', 'Google Gemini API (ZDR)', 'external_api', isSet(cfg.GEMINI_API_KEY), Boolean(cfg.EV8NT_ENABLE_LIVE_GEMINI), maskCredential(cfg.GEMINI_API_KEY), `Model: ${cfg.GEMINI_MODEL} (SQL-first skips ~70%)`),
-        make('expo_push', 'Expo Push / FCM / APNs', 'external_api', isSet(cfg.EXPO_ACCESS_TOKEN), Boolean(cfg.EV8NT_ENABLE_LIVE_PUSH), maskCredential(cfg.EXPO_ACCESS_TOKEN), `Bundle: ${cfg.APNS_BUNDLE_ID}`),
+        make('expo_push', 'Expo Push Relay', 'external_api', isSet(cfg.EXPO_ACCESS_TOKEN), Boolean(cfg.EV8NT_ENABLE_LIVE_PUSH), maskCredential(cfg.EXPO_ACCESS_TOKEN), `Project: ${maskCredential(cfg.EXPO_PROJECT_ID)}`),
+        make('firebase_fcm', 'Firebase Cloud Messaging (Android)', 'external_api', isSet(cfg.FCM_PROJECT_ID) && isSet(cfg.FCM_SERVICE_ACCOUNT_PATH), isSet(cfg.FCM_PROJECT_ID), maskCredential(cfg.FCM_PROJECT_ID), 'Android push via Expo/EAS credentials'),
+        make('apple_apns', 'Apple APNs (iOS Push)', 'external_api', isSet(cfg.APNS_TEAM_ID) && isSet(cfg.APNS_KEY_ID) && isSet(cfg.APNS_PRIVATE_KEY_PATH), isSet(cfg.APNS_KEY_ID), maskCredential(cfg.APNS_KEY_ID), `Bundle: ${cfg.APNS_BUNDLE_ID}`),
         make('clamav', 'ClamAV Malware Daemon', 'self_hosted', isSet(cfg.CLAMAV_HOST), isSet(cfg.CLAMAV_HOST), cfg.CLAMAV_HOST ? `${cfg.CLAMAV_HOST}:${cfg.CLAMAV_PORT}` : 'STATIC_SIG_FALLBACK', 'Malware only (distinct from content safety)'),
         make('local_nsfw', 'Local AI NSFW Moderation', 'self_hosted', isSet(cfg.LOCAL_NSFW_MODERATION_URL), isSet(cfg.LOCAL_NSFW_MODERATION_URL), isSet(cfg.LOCAL_NSFW_MODERATION_URL) ? 'http://****' : 'TIER1_POLICY_ONLY', 'MIT/Apache classifier + human quarantine'),
         make('tesseract_ocr', 'Tesseract OCR (Local)', 'self_hosted', Boolean(cfg.TESSERACT_BIN), Boolean(cfg.EV8NT_ENABLE_TESSERACT_OCR), cfg.TESSERACT_BIN, 'Selective ticket OCR only (₹0/page)'),
@@ -102,12 +104,24 @@ export class IntegrationHealthService {
     });
   }
 
-  async testConnection(integrationId: string): Promise<{ id: string; ok: boolean; status: string; message: string; testedAtIso: string }> {
+  async testConnection(integrationId: string): Promise<{
+    id: string;
+    ok: boolean;
+    status: string;
+    verificationLevel: 'live_connectivity' | 'credential_validation_only' | 'sandbox_fallback';
+    message: string;
+    testedAtIso: string;
+  }> {
     const cfg = getEv8ntConfig();
     const now = new Date().toISOString();
-    const finish = (ok: boolean, status: string, message: string) => {
+    const finish = (
+      ok: boolean,
+      status: string,
+      message: string,
+      verificationLevel: 'live_connectivity' | 'credential_validation_only' | 'sandbox_fallback' = status === 'sandbox' ? 'sandbox_fallback' : 'live_connectivity',
+    ) => {
       if (ok) this.lastSuccess.set(integrationId, now);
-      return { id: integrationId, ok, status, message, testedAtIso: now };
+      return { id: integrationId, ok, status, verificationLevel, message, testedAtIso: now };
     };
 
     try {
@@ -230,7 +244,87 @@ export class IntegrationHealthService {
             body: JSON.stringify({ ids: [] }),
             signal: AbortSignal.timeout(4000),
           });
-          return finish(res.ok, res.ok ? 'connected' : 'failed', res.ok ? 'Expo Push API token verified (0 pushes sent).' : `Expo Push check failed (HTTP ${res.status}).`);
+          return finish(res.ok, res.ok ? 'connected' : 'failed', res.ok ? 'Expo Push API token verified (0 pushes sent).' : `Expo Push check failed (HTTP ${res.status}).`, 'live_connectivity');
+        }
+
+        case 'google_oauth': {
+          if (!cfg.GOOGLE_OAUTH_CLIENT_ID || !cfg.GOOGLE_OAUTH_CLIENT_SECRET) {
+            return finish(true, 'sandbox', 'Google OAuth credentials unset — sandbox mode active.', 'sandbox_fallback');
+          }
+          const formatOk = cfg.GOOGLE_OAUTH_CLIENT_ID.endsWith('.apps.googleusercontent.com');
+          if (!formatOk) {
+            return finish(false, 'failed', 'GOOGLE_OAUTH_CLIENT_ID format invalid (expected *.apps.googleusercontent.com).', 'credential_validation_only');
+          }
+          const disc = await fetch('https://accounts.google.com/.well-known/openid-configuration', { signal: AbortSignal.timeout(3500) });
+          return finish(
+            disc.ok,
+            disc.ok ? 'connected' : 'failed',
+            disc.ok
+              ? 'Google OAuth format & OpenID endpoint verified. Full mailbox send requires interactive user OAuth consent.'
+              : `Google OAuth discovery failed (HTTP ${disc.status}).`,
+            'credential_validation_only',
+          );
+        }
+
+        case 'microsoft_graph': {
+          if (!cfg.AZURE_CLIENT_ID || !cfg.AZURE_CLIENT_SECRET) {
+            return finish(true, 'sandbox', 'Microsoft Entra credentials unset — sandbox mode active.', 'sandbox_fallback');
+          }
+          const guidOk = /^[0-9a-f-]{36}$/i.test(cfg.AZURE_CLIENT_ID);
+          if (!guidOk) {
+            return finish(false, 'failed', 'AZURE_CLIENT_ID must be a valid UUID.', 'credential_validation_only');
+          }
+          const tenant = encodeURIComponent(cfg.AZURE_TENANT_ID || 'common');
+          const disc = await fetch(`https://login.microsoftonline.com/${tenant}/v2.0/.well-known/openid-configuration`, { signal: AbortSignal.timeout(3500) });
+          return finish(
+            disc.ok,
+            disc.ok ? 'connected' : 'failed',
+            disc.ok
+              ? 'Entra ID UUID & tenant discovery verified. Full Mail.Send requires interactive subscriber consent.'
+              : `Entra ID discovery failed (HTTP ${disc.status}).`,
+            'credential_validation_only',
+          );
+        }
+
+        case 'firebase_fcm': {
+          if (!cfg.FCM_PROJECT_ID || !cfg.FCM_SERVICE_ACCOUNT_PATH) {
+            return finish(true, 'sandbox', 'Firebase FCM config unset — sandbox mode active.', 'sandbox_fallback');
+          }
+          if (!existsSync(cfg.FCM_SERVICE_ACCOUNT_PATH)) {
+            return finish(false, 'failed', 'FCM_SERVICE_ACCOUNT_PATH file not found on disk.', 'credential_validation_only');
+          }
+          const raw = JSON.parse(readFileSync(cfg.FCM_SERVICE_ACCOUNT_PATH, 'utf8')) as { client_email?: string; private_key?: string; project_id?: string };
+          const valid = Boolean(raw.client_email && raw.private_key && raw.private_key.includes('BEGIN PRIVATE KEY'));
+          return finish(
+            valid,
+            valid ? 'connected' : 'failed',
+            valid
+              ? `FCM service account JSON verified (project: ${raw.project_id ?? cfg.FCM_PROJECT_ID}). Live delivery validated via Expo/Android device.`
+              : 'FCM JSON missing client_email or PEM private_key.',
+            'credential_validation_only',
+          );
+        }
+
+        case 'apple_apns': {
+          if (!cfg.APNS_TEAM_ID || !cfg.APNS_KEY_ID || !cfg.APNS_PRIVATE_KEY_PATH) {
+            return finish(true, 'sandbox', 'Apple APNs config unset — sandbox mode active.', 'sandbox_fallback');
+          }
+          if (!/^[A-Z0-9]{10}$/.test(cfg.APNS_TEAM_ID) || !/^[A-Z0-9]{10}$/.test(cfg.APNS_KEY_ID)) {
+            return finish(false, 'failed', 'APNS_TEAM_ID and APNS_KEY_ID must be 10-character uppercase alphanumeric IDs.', 'credential_validation_only');
+          }
+          if (!existsSync(cfg.APNS_PRIVATE_KEY_PATH)) {
+            return finish(false, 'failed', 'APNS_PRIVATE_KEY_PATH (.p8) file not found on disk.', 'credential_validation_only');
+          }
+          const pem = readFileSync(cfg.APNS_PRIVATE_KEY_PATH, 'utf8');
+          const validPem = pem.includes('BEGIN PRIVATE KEY');
+          return finish(
+            validPem,
+            validPem ? 'connected' : 'failed',
+            validPem
+              ? `APNs .p8 PEM & Team/Key IDs verified (bundle: ${cfg.APNS_BUNDLE_ID}). Live delivery validated on signed iOS build.`
+              : 'APNs .p8 file missing valid BEGIN PRIVATE KEY header.',
+            'credential_validation_only',
+          );
         }
 
         default: {

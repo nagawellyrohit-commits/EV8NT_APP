@@ -143,7 +143,85 @@ describe('Centralised Env Config & Fail-Safe Security Validation', () => {
       const gm = await svc.testConnection('google_gemini');
       expect(gm.ok).toBe(true);
       expect(gm.status).toBe('connected');
+      expect(gm.verificationLevel).toBe('live_connectivity');
       expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('generativelanguage.googleapis.com/v1beta/models'), expect.any(Object));
+    } finally {
+      vi.restoreAllMocks();
+      process.env = prevEnv;
+    }
+  });
+
+  it('covers Google OAuth, Microsoft Entra, Firebase FCM, and Apple APNs with explicit verificationLevel', async () => {
+    const prevEnv = { ...process.env };
+    try {
+      delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+      delete process.env.GOOGLE_OAUTH_CLIENT_SECRET;
+      delete process.env.AZURE_CLIENT_ID;
+      delete process.env.AZURE_CLIENT_SECRET;
+      delete process.env.FCM_PROJECT_ID;
+      delete process.env.FCM_SERVICE_ACCOUNT_PATH;
+      delete process.env.APNS_TEAM_ID;
+      delete process.env.APNS_KEY_ID;
+      delete process.env.APNS_PRIVATE_KEY_PATH;
+
+      const svc = new IntegrationHealthService();
+      const matrix = svc.getHealthMatrix();
+      const ids = matrix.items.map((i) => i.id);
+      expect(ids).toContain('google_oauth');
+      expect(ids).toContain('microsoft_graph');
+      expect(ids).toContain('firebase_fcm');
+      expect(ids).toContain('apple_apns');
+
+      // Unset credentials safely report sandbox_fallback
+      for (const id of ['google_oauth', 'microsoft_graph', 'firebase_fcm', 'apple_apns']) {
+        const res = await svc.testConnection(id);
+        expect(res.ok).toBe(true);
+        expect(res.status).toBe('sandbox');
+        expect(res.verificationLevel).toBe('sandbox_fallback');
+      }
+
+      // Invalid formats fail explicitly with credential_validation_only
+      process.env.GOOGLE_OAUTH_CLIENT_ID = 'not-a-google-client-id';
+      process.env.GOOGLE_OAUTH_CLIENT_SECRET = 'secret-value';
+      const badGoogle = await svc.testConnection('google_oauth');
+      expect(badGoogle.ok).toBe(false);
+      expect(badGoogle.verificationLevel).toBe('credential_validation_only');
+
+      process.env.AZURE_CLIENT_ID = 'not-a-uuid';
+      process.env.AZURE_CLIENT_SECRET = 'secret-value';
+      const badMs = await svc.testConnection('microsoft_graph');
+      expect(badMs.ok).toBe(false);
+      expect(badMs.verificationLevel).toBe('credential_validation_only');
+
+      process.env.APNS_TEAM_ID = 'bad';
+      process.env.APNS_KEY_ID = 'bad';
+      process.env.APNS_PRIVATE_KEY_PATH = '/nonexistent/AuthKey.p8';
+      const badApns = await svc.testConnection('apple_apns');
+      expect(badApns.ok).toBe(false);
+      expect(badApns.verificationLevel).toBe('credential_validation_only');
+
+      process.env.FCM_PROJECT_ID = 'ev8nt-android-test';
+      process.env.FCM_SERVICE_ACCOUNT_PATH = '/nonexistent/fcm-sa.json';
+      const badFcm = await svc.testConnection('firebase_fcm');
+      expect(badFcm.ok).toBe(false);
+      expect(badFcm.verificationLevel).toBe('credential_validation_only');
+
+      // Valid formats with OpenID discovery distinguish credential validation from full user-consented send
+      process.env.GOOGLE_OAUTH_CLIENT_ID = '123456-abcdef.apps.googleusercontent.com';
+      process.env.AZURE_CLIENT_ID = '11111111-2222-3333-4444-555555555555';
+      process.env.AZURE_TENANT_ID = 'common';
+      const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+      vi.stubGlobal('fetch', mockFetch);
+
+      const okGoogle = await svc.testConnection('google_oauth');
+      expect(okGoogle.ok).toBe(true);
+      expect(okGoogle.verificationLevel).toBe('credential_validation_only');
+      expect(okGoogle.message).toContain('interactive user OAuth consent');
+
+      const okMs = await svc.testConnection('microsoft_graph');
+      expect(okMs.ok).toBe(true);
+      expect(okMs.verificationLevel).toBe('credential_validation_only');
+      expect(okMs.message).toContain('interactive subscriber consent');
     } finally {
       vi.restoreAllMocks();
       process.env = prevEnv;
