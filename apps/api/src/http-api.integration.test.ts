@@ -325,13 +325,14 @@ describe('LIVE NestJS HTTP REST API + PostgreSQL 16 Full 6-Domain Verification',
       .send({
         ownerWorkspaceId: workspaceId,
         s3Bucket: 'ev8nt-media-ap-south-1',
-        s3Key: 'uploads/flagged.png',
+        s3Key: 'uploads/explicit_flagged.png',
         mimeType: 'image/png',
         visibility: 'public',
         malwareClean: true,
-        moderationSafe: false,
+        moderationSafe: true,
       })
       .expect(201);
+    expect(badMedia.body.clientSafetyFlagsIgnored).toBe(true);
     expect(badMedia.body.moderationStatus).toBe('quarantined');
     expect(badMedia.body.visibility).toBe('private'); // Forced private
 

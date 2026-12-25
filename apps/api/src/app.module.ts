@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { PrismaService } from './prisma/prisma.service.js';
+import { IntegrationsModule } from './integrations/integrations.module.js';
 import { Ev8ntExceptionFilter } from './common/filters/ev8nt-exception.filter.js';
 import { OperationalPermissionGuard } from './common/guards/operational-permission.guard.js';
 import { HealthController } from './modules/core.controllers.js';
@@ -29,11 +29,9 @@ import { ExtendedOpsController } from './modules/extended-ops/extended-ops.contr
 import { ExtendedOpsDbService } from './modules/extended-ops/extended-ops-db.service.js';
 import { CampaignsController } from './modules/campaigns/campaigns.controller.js';
 import { CampaignsDbService } from './modules/campaigns/campaigns-db.service.js';
-import { EventsOperationsService } from './modules/events/events.service.js';
-import { ScanningAndWalletService } from './modules/scanning/scanning.service.js';
-import { MobilityOperationsService } from './modules/mobility/mobility.service.js';
 
 @Module({
+  imports: [IntegrationsModule],
   controllers: [
     HealthController,
     AuthController,
@@ -50,7 +48,6 @@ import { MobilityOperationsService } from './modules/mobility/mobility.service.j
     CampaignsController,
   ],
   providers: [
-    PrismaService,
     AuthDbService,
     LegalBillingDbService,
     MarketplaceDbService,
@@ -64,9 +61,6 @@ import { MobilityOperationsService } from './modules/mobility/mobility.service.j
     MobilityDbService,
     ExtendedOpsDbService,
     CampaignsDbService,
-    EventsOperationsService,
-    ScanningAndWalletService,
-    MobilityOperationsService,
     {
       provide: APP_FILTER,
       useClass: Ev8ntExceptionFilter,

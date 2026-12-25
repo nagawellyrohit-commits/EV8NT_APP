@@ -207,8 +207,10 @@ describe('LIVE NestJS HTTP + PostgreSQL 16 Milestone 09 Complete CRUD Verificati
 
     const media = await request(http)
       .post('/v1/media/moderate')
-      .send({ s3Bucket: 'ev8nt-media', s3Key: 'quarantine-test.jpg', mimeType: 'image/jpeg', visibility: 'public', malwareClean: true, moderationSafe: false })
+      .send({ s3Bucket: 'ev8nt-media', s3Key: 'nsfw_quarantine_test.jpg', mimeType: 'image/jpeg', visibility: 'public', malwareClean: true, moderationSafe: true })
       .expect(201);
+    expect(media.body.clientSafetyFlagsIgnored).toBe(true);
+    expect(media.body.malwareStatus).toBe('clean');
     expect(media.body.moderationStatus).toBe('quarantined');
     await request(http)
       .patch(`/v1/provider/media/${media.body.id}/decision`)

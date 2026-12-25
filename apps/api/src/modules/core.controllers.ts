@@ -1,6 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
 import { EV8NT_NAVIGATION, EV8NT_PALETTES } from '@ev8nt/design-tokens';
+import { PublicRoute } from '../common/guards/operational-permission.guard.js';
 
+@PublicRoute()
 @Controller('v1/health')
 export class HealthController {
   @Get()

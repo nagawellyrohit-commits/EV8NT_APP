@@ -2,16 +2,44 @@
  * Live PostgreSQL Unified Communication, Independent Business Channels (WhatsApp + Email),
  * Quarantine Media Moderation & Provider-Independent Read-Only Ask EV8NT Service.
  */
-import { Injectable, Inject, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, Inject, Optional, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ReportsDbService } from '../reports/reports-db.service.js';
+import {
+  MetaWhatsAppSandboxAdapter,
+  ReadOnlyGroundedSandboxLlmAdapter,
+  S3PresignSandboxAdapter,
+  type AskEv8ntLlmAdapter,
+  type MediaStoragePresignAdapter,
+  type WhatsAppEmbeddedSignupAdapter,
+} from '../../integrations/adapters.js';
+import { EV8NT_ADAPTER_TOKENS } from '../../integrations/integrations.module.js';
+import { MediaSecurityService } from '../../integrations/media-security.service.js';
+import { PushNotificationService } from '../../integrations/push-notification.service.js';
+import { Ev8ntCacheService } from '../../integrations/ev8nt-cache.service.js';
 
 @Injectable()
 export class CommsDbService {
+  private readonly mediaSecurity: MediaSecurityService;
+  private readonly s3Adapter: MediaStoragePresignAdapter;
+  private readonly waAdapter: WhatsAppEmbeddedSignupAdapter;
+  private readonly llmAdapter: AskEv8ntLlmAdapter;
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ReportsDbService) private readonly reportsDb: ReportsDbService,
-  ) {}
+    @Optional() @Inject(MediaSecurityService) mediaSecurity?: MediaSecurityService,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.S3_PRESIGN) s3Adapter?: MediaStoragePresignAdapter,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.WHATSAPP) waAdapter?: WhatsAppEmbeddedSignupAdapter,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.LLM) llmAdapter?: AskEv8ntLlmAdapter,
+    @Optional() @Inject(PushNotificationService) private readonly pushService?: PushNotificationService,
+    @Optional() @Inject(Ev8ntCacheService) private readonly cache?: Ev8ntCacheService,
+  ) {
+    this.mediaSecurity = mediaSecurity ?? new MediaSecurityService();
+    this.s3Adapter = s3Adapter ?? new S3PresignSandboxAdapter();
+    this.waAdapter = waAdapter ?? new MetaWhatsAppSandboxAdapter();
+    this.llmAdapter = llmAdapter ?? new ReadOnlyGroundedSandboxLlmAdapter();
+  }
 
   /**
    * Contextual Inbuilt Chat (Domain 04):
@@ -77,6 +105,7 @@ export class CommsDbService {
 
   /**
    * Independent Business Communication Channel Registration (Meta WhatsApp Embedded Signup & Business Email OAuth):
+   * Exchanges Meta Embedded Signup authorization code when supplied.
    * Billing remains direct between business and third-party provider — EV8NT never intermediates billing.
    */
   async connectBusinessChannel(params: {
@@ -86,15 +115,24 @@ export class CommsDbService {
     provider: 'meta_embedded' | 'google_oauth' | 'microsoft_oauth' | 'ses_domain';
     senderIdentifier: string;
     encryptedCredentials: string;
+    embeddedSignupCode?: string;
   }) {
+    let embeddedMeta: { wabaId: string; phoneNumberId: string; displayPhoneNumber: string } | undefined;
+    if (params.channelType === 'whatsapp' && params.provider === 'meta_embedded' && params.embeddedSignupCode) {
+      embeddedMeta = await this.waAdapter.exchangeEmbeddedSignupCode({
+        code: params.embeddedSignupCode,
+        establishmentId: params.ownerEstablishmentId,
+      });
+    }
+
     const channel = await this.prisma.connectedChannel.create({
       data: {
         ownerEstablishmentId: params.ownerEstablishmentId,
         channelType: params.channelType,
         provider: params.provider,
-        senderIdentifier: params.senderIdentifier,
+        senderIdentifier: embeddedMeta?.displayPhoneNumber || params.senderIdentifier,
         encryptedCredentials: params.encryptedCredentials,
-        healthStatus: 'connected_sandbox',
+        healthStatus: this.waAdapter.providerName.includes('live') ? 'connected' : 'connected_sandbox',
       },
     });
 
@@ -105,53 +143,93 @@ export class CommsDbService {
         action: 'INDEPENDENT_CHANNEL_CONNECTED',
         entityType: 'ConnectedChannel',
         entityId: channel.id,
-        metadata: { channelType: params.channelType, provider: params.provider, directThirdPartyBilling: true },
+        metadata: {
+          channelType: params.channelType,
+          provider: params.provider,
+          adapter: this.waAdapter.providerName,
+          directThirdPartyBilling: true,
+        },
       },
     });
 
-    return { ...channel, directThirdPartyBilling: true };
+    return { ...channel, directThirdPartyBilling: true, embeddedMeta };
   }
 
-  /** Media Asset registration & automated malware/moderation quarantine state machine */
+  /** Secure KMS-encrypted S3 presigned upload URL (always lands in quarantine bucket first!) */
+  createPresignedMediaUpload(params: {
+    workspaceId?: string;
+    fileName: string;
+    mimeType: string;
+    expiresInSeconds?: number;
+  }) {
+    const safeName = params.fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const key = `quarantine/${params.workspaceId ?? 'public'}/${Date.now()}-${safeName}`;
+    return this.s3Adapter.createPresignedUploadUrl({
+      bucket: process.env.S3_QUARANTINE_BUCKET ?? 'ev8nt-quarantine-ap-south-1',
+      key,
+      mimeType: params.mimeType,
+      expiresInSeconds: Math.min(900, Math.max(60, params.expiresInSeconds ?? 300)),
+    });
+  }
+
+  /**
+   * Server-Side Media Security Screening (ADM-05)
+   * NEVER trusts client-supplied `malwareClean` or `moderationSafe` flags!
+   * Runs independent Malware Detection (ClamAV/signatures) + Two-Tier Content Safety
+   * (Local policy classifier + selective AWS Rekognition escalation).
+   */
   async registerAndModerateMedia(params: {
     ownerWorkspaceId?: string;
     s3Bucket: string;
     s3Key: string;
     mimeType: string;
     visibility: 'public' | 'private';
-    malwareClean: boolean;
-    moderationSafe: boolean;
+    sampleBase64?: string;
+    fileSizeBytes?: number;
+    // Ignored legacy fields accepted in DTO only so old callers don't crash — NEVER trusted!
+    malwareClean?: boolean;
+    moderationSafe?: boolean;
   }) {
-    const malwareStatus = params.malwareClean ? 'clean' : 'infected';
-    const moderationStatus = !params.malwareClean
-      ? 'rejected'
-      : params.moderationSafe
-        ? 'cleared'
-        : 'quarantined';
+    const screening = await this.mediaSecurity.evaluateUpload({
+      s3Bucket: params.s3Bucket,
+      s3Key: params.s3Key,
+      mimeType: params.mimeType,
+      visibility: params.visibility,
+      sampleBase64: params.sampleBase64,
+      fileSizeBytes: params.fileSizeBytes,
+    });
 
-    return this.prisma.mediaAsset.create({
+    const asset = await this.prisma.mediaAsset.create({
       data: {
         ownerWorkspaceId: params.ownerWorkspaceId ?? null,
         s3Bucket: params.s3Bucket,
         s3Key: params.s3Key,
         mimeType: params.mimeType,
-        visibility: moderationStatus === 'cleared' ? params.visibility : 'private', // Quarantined assets never public
-        malwareStatus,
-        moderationStatus,
+        visibility: screening.moderationStatus === 'cleared' ? params.visibility : 'private',
+        malwareStatus: screening.malwareStatus,
+        moderationStatus: screening.moderationStatus,
       },
     });
+
+    return {
+      ...asset,
+      clientSafetyFlagsIgnored: params.malwareClean !== undefined || params.moderationSafe !== undefined,
+      screening,
+    };
   }
 
   /**
-   * Provider-Independent Read-Only Ask EV8NT Service (Domain 05):
-   * Grounded strictly in live PostgreSQL canonical reports within caller's authorized scope.
-   * Never mutates operational data, never bypasses workspace isolation, never fabricates analytics.
+   * Cost-Optimized Provider-Independent Read-Only Ask EV8NT Service (Domain 05):
+   * 1. Structured PostgreSQL canonical report query FIRST (₹0 LLM token cost for factual/metric queries!).
+   * 2. Caches identical scoped queries for 60s to prevent duplicate LLM billing.
+   * 3. Invokes AskEv8ntLlmAdapter (Bedrock Nova Lite / Gemini) ONLY when open-ended narrative synthesis is requested.
    */
   async askEv8ntReadOnly(params: {
     callerUserId: string;
     workspaceId?: string;
     eventId?: string;
     question: string;
+    narrativeSummary?: boolean;
   }) {
     const q = params.question.toLowerCase();
 
@@ -187,17 +265,50 @@ export class CommsDbService {
       workspaceId: params.workspaceId,
     });
 
+    // Only invoke external LLM when caller asks for narrative/explain/why/recommend (saves ~70–80% tokens!)
+    const needsLlmSynthesis =
+      Boolean(params.narrativeSummary) || /\b(explain|summarize|summary|recommend|why|compare|insight|advise)\b/.test(q);
+
+    let llmSynthesis: { answerText: string; citations: string[]; provider: string } | undefined;
+    if (needsLlmSynthesis) {
+      const cacheKey = `ask:${reportId}:${params.workspaceId ?? 'pub'}:${params.eventId ?? 'all'}:${q.slice(0, 64)}`;
+      const cached = this.cache ? await this.cache.getJson<typeof llmSynthesis>(cacheKey) : null;
+      if (cached) {
+        llmSynthesis = cached;
+      } else {
+        const safeContext = JSON.stringify({ reportId: report.reportId, title: report.title, metrics: report.metrics });
+        const generated = await this.llmAdapter.generateReadOnlyAnswer({
+          systemPolicyPrompt: 'You are Ask EV8NT, a strict read-only assistant. Never fabricate data or expose PII/OTP.',
+          userQuery: params.question,
+          authorizedContextJson: safeContext,
+        });
+        llmSynthesis = {
+          answerText: generated.answerText,
+          citations: generated.citations.length > 0 ? generated.citations : [report.reportId],
+          provider: this.llmAdapter.providerName,
+        };
+        if (this.cache) await this.cache.setJson(cacheKey, llmSynthesis, 60);
+      }
+    }
+
     return {
       mode: 'READ_ONLY_GROUNDED',
-      providerAdapter: process.env.ASK_EV8NT_PROVIDER ?? 'deterministic-sql-grounder',
+      providerAdapter: needsLlmSynthesis ? this.llmAdapter.providerName : 'deterministic-sql-grounder',
+      llmInvoked: needsLlmSynthesis,
       question: params.question,
       citedReportId: report.reportId,
       citedReportTitle: report.title,
       truthState: report.truthState,
       asOfIso: report.asOfIso,
       groundedMetrics: report.metrics,
+      llmSynthesis,
       boundaryNotice: report.boundary,
     };
+  }
+
+  registerPushToken(params: { userId: string; expoPushToken: string; platform?: 'android' | 'ios' | 'web' }) {
+    if (!this.pushService) return { registered: false, reason: 'PUSH_SERVICE_UNAVAILABLE' };
+    return this.pushService.registerPushToken(params);
   }
 
   listChatThreads(contextType?: string, contextId?: string) {

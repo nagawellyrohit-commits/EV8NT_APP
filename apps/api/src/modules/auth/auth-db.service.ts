@@ -5,6 +5,8 @@ import { Injectable, Inject, Optional, BadRequestException, UnauthorizedExceptio
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { Msg91SandboxOtpAdapter, type OtpDispatchAdapter } from '../../integrations/adapters.js';
+import { EV8NT_ADAPTER_TOKENS } from '../../integrations/integrations.module.js';
+import { Ev8ntCacheService } from '../../integrations/ev8nt-cache.service.js';
 
 export function isDevTestingMode(): boolean {
   return process.env.NODE_ENV !== 'production' && process.env.EV8NT_DEV_TESTING_MODE === 'true';
@@ -18,7 +20,8 @@ export class AuthDbService {
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Optional() otpAdapter?: OtpDispatchAdapter,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.OTP) otpAdapter?: OtpDispatchAdapter,
+    @Optional() @Inject(Ev8ntCacheService) private readonly cache?: Ev8ntCacheService,
   ) {
     this.otpAdapter = otpAdapter ?? new Msg91SandboxOtpAdapter();
   }
@@ -33,6 +36,12 @@ export class AuthDbService {
       throw new BadRequestException('INVALID_E164_MOBILE');
     }
     const devMode = isDevTestingMode();
+    if (!devMode && this.cache) {
+      const allowed = await this.cache.checkAndAcquireCooldown(`otp:cd:${normalized}:${purpose}`, 30);
+      if (!allowed) {
+        throw new BadRequestException('OTP_COOLDOWN_ACTIVE_WAIT_30S');
+      }
+    }
     const otpCode = devMode ? '1234' : String(randomInt(100000, 999999));
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 

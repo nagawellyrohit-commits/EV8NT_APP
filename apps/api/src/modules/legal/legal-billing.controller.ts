@@ -7,21 +7,31 @@ import {
 } from '@ev8nt/contracts';
 import { LegalBillingDbService } from './legal-billing-db.service.js';
 import { isDevTestingMode } from '../auth/auth-db.service.js';
+import {
+  DevOnlyRoute,
+  PublicRoute,
+  RequireAuth,
+  RequireOperationalPermission,
+  RequireProviderAdmin,
+} from '../../common/guards/operational-permission.guard.js';
 
 @Controller('v1')
 export class LegalBillingController {
   constructor(@Inject(LegalBillingDbService) private readonly legalBillingDb: LegalBillingDbService) {}
 
+  @PublicRoute()
   @Get('legal/active')
   getActiveLegalDocuments() {
     return this.legalBillingDb.getActiveLegalDocuments();
   }
 
+  @RequireAuth()
   @Get('legal/check/:userId')
   checkUserLegalStatus(@Param('userId') userId: string) {
     return this.legalBillingDb.verifyCurrentRequiredConsents(userId);
   }
 
+  @RequireProviderAdmin()
   @Post('legal/versions')
   publishLegalVersion(
     @Body()
@@ -39,6 +49,7 @@ export class LegalBillingController {
     return this.legalBillingDb.publishLegalVersion(body);
   }
 
+  @RequireAuth()
   @Post('consents/accept')
   recordPersonalConsent(
     @Body() body: { userId: string; documentVersionIds: string[]; consentRole?: string },
@@ -46,6 +57,7 @@ export class LegalBillingController {
     return this.legalBillingDb.recordPersonalConsent(body.userId, body.documentVersionIds, body.consentRole);
   }
 
+  @PublicRoute()
   @Get('billing/tariffs')
   getCurrentTariffs() {
     return {
@@ -60,6 +72,7 @@ export class LegalBillingController {
     };
   }
 
+  @RequireAuth()
   @Post('billing/upi/intent')
   createUpiIntent(
     @Body()
@@ -80,6 +93,7 @@ export class LegalBillingController {
     });
   }
 
+  @PublicRoute()
   @Post('billing/upi/webhook')
   reconcileUpiWebhook(
     @Headers('x-razorpay-signature') signatureHeader: string | undefined,
@@ -102,6 +116,8 @@ export class LegalBillingController {
     });
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('workspace:manage_billing_payer')
   @Post('subscriptions/ps/:psId/reassign')
   reassignPrimarySubscription(
     @Param('psId') psId: string,
@@ -110,6 +126,7 @@ export class LegalBillingController {
     return this.legalBillingDb.reassignPrimarySubscription(psId, body.payerUserId, body.newBeneficiaryUserId);
   }
 
+  @RequireAuth()
   @Post('billing/event-wallet/preview')
   previewEventWallet(@Body() body: { confirmedDistinctMainCheckins: number; depositBalanceInr: number }) {
     return calculateEventGuestCheckinBilling({
@@ -118,6 +135,7 @@ export class LegalBillingController {
     });
   }
 
+  @PublicRoute()
   @Get('dev/mode')
   getDevModeStatus() {
     const enabled = isDevTestingMode();
@@ -128,12 +146,14 @@ export class LegalBillingController {
     };
   }
 
+  @DevOnlyRoute()
   @Post('billing/dev/simulate-payment')
   simulateDevPayment(@Body() body: { intentId: string; payerLegalName?: string }) {
     if (!isDevTestingMode()) throw new NotFoundException('ROUTE_NOT_FOUND');
     return this.legalBillingDb.simulateDevPayment(body.intentId, body.payerLegalName);
   }
 
+  @DevOnlyRoute()
   @Post('billing/dev/simulate-wallet-topup')
   simulateDevWalletTopup(@Body() body: { eventId: string; depositInr: number; actorUserId?: string }) {
     if (!isDevTestingMode()) throw new NotFoundException('ROUTE_NOT_FOUND');

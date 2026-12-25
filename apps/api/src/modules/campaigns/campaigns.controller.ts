@@ -1,15 +1,20 @@
 import { Body, Controller, Get, Inject, Param, Patch, Post } from '@nestjs/common';
+import { PublicRoute, RequireAuth, RequireOperationalPermission } from '../../common/guards/operational-permission.guard.js';
 import { CampaignsDbService } from './campaigns-db.service.js';
 
 @Controller('v1/campaigns')
 export class CampaignsController {
   constructor(@Inject(CampaignsDbService) private readonly campaignsDb: CampaignsDbService) {}
 
+  @RequireAuth()
+  @RequireOperationalPermission('communication:create_send_campaigns')
   @Get('workspace/:workspaceId')
   listWorkspaceCampaigns(@Param('workspaceId') workspaceId: string) {
     return this.campaignsDb.listWorkspaceCampaignsAndTemplates(workspaceId);
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('communication:create_send_campaigns')
   @Post('templates')
   createTemplate(
     @Body()
@@ -26,6 +31,8 @@ export class CampaignsController {
     return this.campaignsDb.createTemplate(body);
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('communication:create_send_campaigns')
   @Post()
   createAndDispatch(
     @Body()
@@ -48,6 +55,7 @@ export class CampaignsController {
     });
   }
 
+  @PublicRoute()
   @Patch('logs/:logId/status')
   updateRecipientStatus(
     @Param('logId') logId: string,

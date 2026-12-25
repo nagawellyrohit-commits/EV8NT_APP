@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Param, Query, Res } from '@nestjs/common';
 import { CANONICAL_REPORTS, REPORT_HUBS, getReportsForRoleFamily, type ReportRoleFamily } from '@ev8nt/report-specs';
+import { PublicRoute, RequireAuth, RequireOperationalPermission } from '../../common/guards/operational-permission.guard.js';
 import { ReportsDbService } from './reports-db.service.js';
 import { ReportExportService, type ReportExportFormat } from './report-export.service.js';
 
@@ -15,6 +16,7 @@ export class ReportsDbController {
     @Inject(ReportExportService) private readonly reportExport: ReportExportService,
   ) {}
 
+  @PublicRoute()
   @Get('catalogue')
   getCatalogue(@Query('roleFamily') roleFamily?: ReportRoleFamily) {
     const items = roleFamily ? getReportsForRoleFamily(roleFamily) : CANONICAL_REPORTS;
@@ -26,6 +28,8 @@ export class ReportsDbController {
     };
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('reports:view')
   @Get(':reportId/execute')
   executeReport(
     @Param('reportId') reportId: string,
@@ -47,6 +51,8 @@ export class ReportsDbController {
   }
 
   /** REP-05: Multi-Format Redacted Report Export (CSV | Excel | Printable PDF-HTML | JSON) */
+  @RequireAuth()
+  @RequireOperationalPermission('reports:export')
   @Get(':reportId/export')
   async exportReport(
     @Param('reportId') reportId: string,

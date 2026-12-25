@@ -2,16 +2,20 @@
  * Live PostgreSQL Event Lifecycle, Task Evidence & Original-Assigner Approval (TSK-01..06),
  * Venue Layout / Seating / Basic 3D Top View (VEN-01..05), Incidents & Event Closure Service.
  */
-import { Injectable, Inject, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, Inject, Optional, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import {
   projectLayoutToBasic3DTopView,
   type VenueLayoutDocument,
 } from '@ev8nt/venue-engine';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { PushNotificationService } from '../../integrations/push-notification.service.js';
 
 @Injectable()
 export class EventsDbService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(PushNotificationService) private readonly pushService?: PushNotificationService,
+  ) {}
 
   async getDevPreviewContext() {
     const owner = await this.prisma.user.findUnique({ where: { mobileE164: '+919820000002' } });
@@ -96,7 +100,7 @@ export class EventsDbService {
     primaryAssigneeUserId?: string;
     dueAt: Date;
   }) {
-    return this.prisma.task.create({
+    const task = await this.prisma.task.create({
       data: {
         workspaceId: params.workspaceId,
         eventId: params.eventId ?? null,
@@ -110,6 +114,16 @@ export class EventsDbService {
         dueAt: params.dueAt,
       },
     });
+    if (params.primaryAssigneeUserId && this.pushService) {
+      await this.pushService.sendToUser({
+        targetUserId: params.primaryAssigneeUserId,
+        title: 'New Task Assigned',
+        body: task.title,
+        deepLinkRoute: `workspace/tasks/${task.id}`,
+        data: { taskId: task.id, workspaceId: task.workspaceId },
+      });
+    }
+    return task;
   }
 
   async updateTaskProgressAndMedia(params: {

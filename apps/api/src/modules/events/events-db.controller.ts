@@ -1,11 +1,13 @@
 import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post } from '@nestjs/common';
 import type { VenueLayoutDocument } from '@ev8nt/venue-engine';
+import { DevOnlyRoute, RequireAuth, RequireOperationalPermission } from '../../common/guards/operational-permission.guard.js';
 import { EventsDbService } from './events-db.service.js';
 
 @Controller('v1')
 export class EventsDbController {
   constructor(@Inject(EventsDbService) private readonly eventsDb: EventsDbService) {}
 
+  @DevOnlyRoute()
   @Get('dev/preview-context')
   getDevPreviewContext() {
     if (process.env.NODE_ENV === 'production') {
@@ -14,6 +16,8 @@ export class EventsDbController {
     return this.eventsDb.getDevPreviewContext();
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('events:create_draft')
   @Post('events')
   createEvent(
     @Body()
@@ -37,6 +41,8 @@ export class EventsDbController {
     });
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('tasks:create_assign')
   @Post('tasks')
   createTask(
     @Body()
@@ -55,6 +61,8 @@ export class EventsDbController {
     return this.eventsDb.createTask({ ...body, dueAt: new Date(body.dueAt) });
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('tasks:update_progress_evidence')
   @Patch('tasks/:taskId/progress')
   updateTaskProgress(
     @Param('taskId') taskId: string,
@@ -75,6 +83,8 @@ export class EventsDbController {
     });
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('tasks:approve_return')
   @Post('tasks/:taskId/decision')
   decideTaskApproval(
     @Param('taskId') taskId: string,
@@ -83,6 +93,8 @@ export class EventsDbController {
     return this.eventsDb.decideTaskApproval({ taskId, ...body });
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('venue:edit_layout_geometry')
   @Post('events/:eventId/venue-layouts')
   saveVenueLayout(
     @Param('eventId') eventId: string,
@@ -91,11 +103,15 @@ export class EventsDbController {
     return this.eventsDb.saveVenueLayoutVersion({ eventId, ...body });
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('venue:view_layout')
   @Get('venue-layouts/:layoutId/seating-export')
   exportSeating(@Param('layoutId') layoutId: string) {
     return this.eventsDb.exportSeatingFourColumnRows(layoutId);
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('governance:manage_incidents')
   @Post('events/:eventId/incidents')
   createIncident(
     @Param('eventId') eventId: string,
@@ -110,6 +126,8 @@ export class EventsDbController {
     return this.eventsDb.createIncident({ eventId, ...body });
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('governance:manage_incidents')
   @Patch('incidents/:incidentId/resolve')
   resolveIncident(
     @Param('incidentId') incidentId: string,
@@ -118,6 +136,8 @@ export class EventsDbController {
     return this.eventsDb.resolveIncident(incidentId, body.responderUserId, body.status ?? 'resolved');
   }
 
+  @RequireAuth()
+  @RequireOperationalPermission('events:manage_closure')
   @Post('events/:eventId/close')
   closeEvent(
     @Param('eventId') eventId: string,

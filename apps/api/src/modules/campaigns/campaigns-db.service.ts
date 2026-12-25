@@ -2,12 +2,29 @@
  * Live PostgreSQL Unified Communication Campaigns, Templates (Meta Gate + HTML Emailers),
  * Static/Dynamic Recipient Lists, Dynamic Guest QR Links & Delivery Intelligence (MSG-01..08).
  */
-import { Injectable, Inject, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, Inject, Optional, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import {
+  MetaWhatsAppSandboxAdapter,
+  OAuthSesEmailSandboxAdapter,
+  type BusinessEmailAdapter,
+  type WhatsAppEmbeddedSignupAdapter,
+} from '../../integrations/adapters.js';
+import { EV8NT_ADAPTER_TOKENS } from '../../integrations/integrations.module.js';
 
 @Injectable()
 export class CampaignsDbService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  private readonly waAdapter: WhatsAppEmbeddedSignupAdapter;
+  private readonly emailAdapter: BusinessEmailAdapter;
+
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.WHATSAPP) waAdapter?: WhatsAppEmbeddedSignupAdapter,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.EMAIL) emailAdapter?: BusinessEmailAdapter,
+  ) {
+    this.waAdapter = waAdapter ?? new MetaWhatsAppSandboxAdapter();
+    this.emailAdapter = emailAdapter ?? new OAuthSesEmailSandboxAdapter();
+  }
 
   async createTemplate(params: {
     workspaceId: string;
@@ -79,6 +96,31 @@ export class CampaignsDbService {
     if (recipients.length === 0) throw new BadRequestException('CAMPAIGN_RECIPIENTS_REQUIRED');
 
     const isScheduledFuture = Boolean(params.scheduledAt && params.scheduledAt.getTime() > Date.now());
+    const dispatchResults: Array<{ recipientRef: string; providerMessageId: string; status: 'accepted' | 'failed' | 'queued' }> = [];
+
+    if (!isScheduledFuture) {
+      for (const r of recipients) {
+        if (channel.channelType === 'whatsapp') {
+          const sent = await this.waAdapter.sendApprovedTemplate({
+            phoneNumberId: channel.senderIdentifier,
+            recipientE164: r.recipientRef,
+            templateName: template.name,
+            variables: r.dynamicQrLink ? [r.dynamicQrLink] : [],
+          });
+          dispatchResults.push({ recipientRef: r.recipientRef, ...sent });
+        } else {
+          const sent = await this.emailAdapter.sendHtmlEmail({
+            senderAddress: channel.senderIdentifier,
+            recipientEmail: r.recipientRef,
+            subject: template.subject ?? template.name,
+            htmlBody: r.dynamicQrLink ? `${template.bodyContent}<p><a href="${r.dynamicQrLink}">Open Guest Pass</a></p>` : template.bodyContent,
+          });
+          dispatchResults.push({ recipientRef: r.recipientRef, ...sent });
+        }
+      }
+    }
+
+    const activeAdapterName = channel.channelType === 'whatsapp' ? this.waAdapter.providerName : this.emailAdapter.providerName;
 
     return this.prisma.$transaction(async (tx) => {
       const campaign = await tx.communicationCampaign.create({
@@ -96,20 +138,26 @@ export class CampaignsDbService {
       });
 
       await tx.campaignRecipientLog.createMany({
-        data: recipients.map((r) => ({
-          campaignId: campaign.id,
-          recipientRef: r.recipientRef,
-          dynamicQrLink: r.dynamicQrLink,
-          deliveryStatus: isScheduledFuture ? 'queued' : 'delivered',
-          sentAt: isScheduledFuture ? null : new Date(),
-        })),
+        data: recipients.map((r, idx) => {
+          const res = dispatchResults[idx];
+          const status = isScheduledFuture ? 'queued' : res?.status === 'failed' ? 'failed' : 'delivered';
+          return {
+            campaignId: campaign.id,
+            recipientRef: r.recipientRef,
+            dynamicQrLink: r.dynamicQrLink,
+            deliveryStatus: status,
+            sentAt: isScheduledFuture ? null : new Date(),
+            failureReason: res?.status === 'failed' ? 'PROVIDER_DISPATCH_FAILED' : null,
+          };
+        }),
       });
 
       return {
         campaign,
         recipientCount: recipients.length,
         directThirdPartyBilling: true,
-        sandboxDispatchMode: true,
+        providerAdapter: activeAdapterName,
+        sandboxDispatchMode: activeAdapterName.includes('sandbox'),
       };
     });
   }

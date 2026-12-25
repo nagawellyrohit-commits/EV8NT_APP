@@ -9,18 +9,27 @@ import {
   DEFAULT_COMMERCIAL_TARIFF,
 } from '@ev8nt/contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { RazorpaySandboxUpiAdapter, type UpiQrPaymentAdapter } from '../../integrations/adapters.js';
+import {
+  AwsPollySandboxAdapter,
+  RazorpaySandboxUpiAdapter,
+  type PolicyAudioAdapter,
+  type UpiQrPaymentAdapter,
+} from '../../integrations/adapters.js';
+import { EV8NT_ADAPTER_TOKENS } from '../../integrations/integrations.module.js';
 import { isDevTestingMode } from '../auth/auth-db.service.js';
 
 @Injectable()
 export class LegalBillingDbService {
   private readonly upiAdapter: UpiQrPaymentAdapter;
+  private readonly pollyAdapter: PolicyAudioAdapter;
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Optional() upiAdapter?: UpiQrPaymentAdapter,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.UPI) upiAdapter?: UpiQrPaymentAdapter,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.POLLY) pollyAdapter?: PolicyAudioAdapter,
   ) {
     this.upiAdapter = upiAdapter ?? new RazorpaySandboxUpiAdapter();
+    this.pollyAdapter = pollyAdapter ?? new AwsPollySandboxAdapter();
   }
 
   async publishLegalVersion(params: {
@@ -38,21 +47,47 @@ export class LegalBillingDbService {
       update: { title: params.title },
       create: { docType: params.docType, title: params.title },
     });
+
+    // Pre-generate legal policy read-aloud audio ONCE per version (never repeat Polly calls!)
+    let fullAudioS3Key = params.fullAudioS3Key;
+    let synopsisAudioS3Key = params.synopsisAudioS3Key;
+    const existingVer = await this.prisma.legalDocumentVersion.findUnique({
+      where: { documentId_versionCode: { documentId: doc.id, versionCode: params.versionCode } },
+    });
+    if (!fullAudioS3Key) {
+      fullAudioS3Key = existingVer?.fullAudioS3Key ?? (
+        await this.pollyAdapter.synthesizeVersionAudio({
+          documentVersionId: `${params.docType}-${params.versionCode}`,
+          kind: 'full',
+          text: params.fullTextMd,
+        })
+      ).audioS3Key;
+    }
+    if (!synopsisAudioS3Key) {
+      synopsisAudioS3Key = existingVer?.synopsisAudioS3Key ?? (
+        await this.pollyAdapter.synthesizeVersionAudio({
+          documentVersionId: `${params.docType}-${params.versionCode}`,
+          kind: 'synopsis',
+          text: params.synopsisMd,
+        })
+      ).audioS3Key;
+    }
+
     return this.prisma.legalDocumentVersion.upsert({
       where: { documentId_versionCode: { documentId: doc.id, versionCode: params.versionCode } },
       update: {
         fullTextMd: params.fullTextMd,
         synopsisMd: params.synopsisMd,
-        fullAudioS3Key: params.fullAudioS3Key,
-        synopsisAudioS3Key: params.synopsisAudioS3Key,
+        fullAudioS3Key,
+        synopsisAudioS3Key,
       },
       create: {
         documentId: doc.id,
         versionCode: params.versionCode,
         fullTextMd: params.fullTextMd,
         synopsisMd: params.synopsisMd,
-        fullAudioS3Key: params.fullAudioS3Key,
-        synopsisAudioS3Key: params.synopsisAudioS3Key,
+        fullAudioS3Key,
+        synopsisAudioS3Key,
         effectiveAt: new Date(),
         publishedBy: params.publishedBy,
       },

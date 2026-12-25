@@ -2,14 +2,31 @@
  * Live PostgreSQL Mobility, Travel/Visa/6-Month Passport, Accommodation Blocks,
  * Transfers, Named Activity Itinerary & Unified Bulk Operations Service (MOB-01..10).
  */
-import { Injectable, Inject, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, Inject, Optional, BadRequestException, NotFoundException } from '@nestjs/common';
 import { checkPassportSixMonthWarning } from '@ev8nt/contracts';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import {
+  S3PresignSandboxAdapter,
+  StructuredOcrSandboxAdapter,
+  type MediaStoragePresignAdapter,
+  type TicketDocumentOcrAdapter,
+} from '../../integrations/adapters.js';
+import { EV8NT_ADAPTER_TOKENS } from '../../integrations/integrations.module.js';
 
 @Injectable()
 export class MobilityDbService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  private readonly ocrAdapter: TicketDocumentOcrAdapter;
+  private readonly s3Adapter: MediaStoragePresignAdapter;
+
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.OCR) ocrAdapter?: TicketDocumentOcrAdapter,
+    @Optional() @Inject(EV8NT_ADAPTER_TOKENS.S3_PRESIGN) s3Adapter?: MediaStoragePresignAdapter,
+  ) {
+    this.ocrAdapter = ocrAdapter ?? new StructuredOcrSandboxAdapter();
+    this.s3Adapter = s3Adapter ?? new S3PresignSandboxAdapter();
+  }
 
   /** Named Activity Itinerary (MOB-01 / E24-E26) — always uses actual named activities */
   async createItineraryActivity(params: {
@@ -83,7 +100,7 @@ export class MobilityDbService {
     });
   }
 
-  /** MOB-04: Passport 6-Month Validity Check & Visa Stage Tracking */
+  /** MOB-04: Passport 6-Month Validity Check, Visa Stage & Selective Ticket OCR (ONLY when explicitly requested!) */
   async upsertGuestTravelDocument(params: {
     guestId: string;
     docType: 'passport' | 'visa' | 'ticket' | 'kyc';
@@ -92,6 +109,10 @@ export class MobilityDbService {
     visaStage?: string;
     verificationStage?: string;
     encryptedS3Key?: string;
+    runOcr?: boolean;
+    fileName?: string;
+    mimeType?: string;
+    rawTextHint?: string;
   }) {
     let sixMonthWarning = false;
     if (params.docType === 'passport' && params.passportExpiryDate) {
@@ -101,7 +122,29 @@ export class MobilityDbService {
       });
       sixMonthWarning = check.warningRequired;
     }
-    return this.prisma.guestDocument.create({
+
+    // Cost Optimization: Run Textract OCR ONLY when docType === 'ticket' AND runOcr === true (never blind!)
+    let extractedTicketFields: Awaited<ReturnType<TicketDocumentOcrAdapter['extractTicketFields']>> | undefined;
+    if (params.docType === 'ticket' && params.runOcr && (params.encryptedS3Key || params.fileName)) {
+      extractedTicketFields = await this.ocrAdapter.extractTicketFields({
+        fileName: params.encryptedS3Key ?? params.fileName ?? '',
+        mimeType: params.mimeType ?? 'application/pdf',
+        rawTextHint: params.rawTextHint,
+      });
+    }
+
+    // Short-lived KMS presigned read URL when document resides in private S3 bucket
+    let presignedReadUrl: string | undefined;
+    if (params.encryptedS3Key) {
+      const signed = await this.s3Adapter.createPresignedReadUrl({
+        bucket: process.env.S3_CLEARED_BUCKET ?? 'ev8nt-cleared-ap-south-1',
+        key: params.encryptedS3Key,
+        expiresInSeconds: 180,
+      });
+      presignedReadUrl = signed.readUrl;
+    }
+
+    const doc = await this.prisma.guestDocument.create({
       data: {
         guestId: params.guestId,
         docType: params.docType,
@@ -112,6 +155,7 @@ export class MobilityDbService {
         encryptedS3Key: params.encryptedS3Key ?? null,
       },
     });
+    return { ...doc, ocrInvoked: Boolean(extractedTicketFields), extractedTicketFields, presignedReadUrl };
   }
 
   /** Accommodation Blocks & Host-Controlled Room Disclosure (MOB-06..07 / E30-E32) */

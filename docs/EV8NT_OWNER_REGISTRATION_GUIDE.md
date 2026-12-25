@@ -59,6 +59,6 @@
 ---
 
 ## 05. Secondary Cloud & OAuth Registrations (Prior to Stage 05 Wave 4 / Stage 08)
-- **AWS Account (`ap-south-1` Mumbai):** Root account with MFA + IAM Admin user for Terraform IaC provisioning + AWS SES Production Access request.
-- **Google Cloud Console & Microsoft Entra ID (Azure):** OAuth 2.0 App Registrations for independent business email onboarding (`MSG-03`) + Firebase project for Android FCM push.
-- **Apple Developer Program & Google Play Console:** Organization accounts under Storytellers Branding and Advertising Pvt. Ltd. for iOS App Store & Android Play Store releases (`apns .p8` key + Play signing).
+- **AWS Account (`ap-south-1` Mumbai):** Root account with MFA + IAM Admin user for cost-optimized ARM64 Terraform IaC provisioning (`infra/terraform/ap-south-1/`, staged — NOT applied!) + AWS SES Production Access request + Bedrock `Nova Lite` model toggle.
+- **Google Cloud Console & Microsoft Entra ID (Azure):** OAuth 2.0 App Registrations for independent business email onboarding (`MSG-03`). **Cost Optimization Rule:** Request **`gmail.send` (sensitive scope only)** for Google OAuth — avoids the annual `$540–$9,000/yr` ADA CASA audit required for restricted `gmail.readonly` scopes! Also create a Firebase project for Android FCM push (`expo-server-sdk` already installed & wired).
+- **Apple Developer Program & Google Play Console:** Organization accounts under Storytellers Branding and Advertising Pvt. Ltd. (`$25` one-time Play + `$99/yr` Apple + D-U-N-S) for iOS App Store & Android Play Store releases (`apns .p8` key + Play signing).
